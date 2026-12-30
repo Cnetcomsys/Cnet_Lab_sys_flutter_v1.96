@@ -12561,7 +12561,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.01';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.02';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13439,20 +13439,23 @@ setInterval(function () { devCloudTick(); }, 6000);
 /* ===== v2.01 Direct Print = same layout as the A4 preview (fixed 190mm/277mm sheet, page by page) ===== */
 (function () {
   var st = document.createElement('style'); st.id = 'print-fit-style'; document.head.appendChild(st);
-  function css(land) {
-    var w = land ? 277 : 190;
+  function css(land, z) {
+    var w = land ? 277 : 190; z = z || 1;
     return '@media print{@page{size:A4 ' + (land ? 'landscape' : 'portrait') + ';margin:8mm 10mm}' +
       'html,body{width:auto!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important}' +
       'body>*:not(#print-area){display:none!important}' +
       '#print-area{display:block!important;visibility:visible!important;position:static!important;width:' + w + 'mm!important;max-width:' + w + 'mm!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;box-sizing:border-box!important;background:#fff!important}' +
       '#print-area *{visibility:visible!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      '#print-area .psheet,#print-area .preview-sheet{width:100%!important;max-width:100%!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;box-shadow:none!important;zoom:1!important}' +
+      '#print-area .psheet,#print-area .preview-sheet{width:100%!important;max-width:100%!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;box-shadow:none!important;zoom:' + z + '!important}' +
+      '#print-area{page-break-after:avoid!important;break-after:avoid!important;height:auto!important}' +
+      '#print-area>*:last-child{margin-bottom:0!important;page-break-after:avoid!important;break-after:avoid!important}' +
+      '#print-area::after{content:"";display:block;height:0;overflow:hidden;page-break-after:avoid;break-after:avoid}' +
       '#print-area tr,#print-area img{page-break-inside:avoid;break-inside:avoid}}';
   }
   function apply() {
     try {
       var land = window._printOrientation === 'landscape';
-      st.textContent = css(land);
+      st.textContent = css(land, 1);
       var old = document.getElementById('landscape-print-style'); if (old) old.remove();
       var pa = document.getElementById('print-area'), sh = document.getElementById('preview-sheet');
       if (pa && sh) {
@@ -13461,6 +13464,14 @@ setInterval(function () { devCloudTick(); }, 6000);
         pa.style.setProperty('font-size', cs.fontSize, 'important');
         pa.style.setProperty('line-height', cs.lineHeight, 'important');
         pa.style.setProperty('font-family', cs.fontFamily, 'important');
+        /* single sheet that only just overflows one page -> shrink a little so no empty extra page is printed */
+        var host = document.createElement('div');
+        host.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;width:' + (land ? 277 : 190) + 'mm;font-size:' + cs.fontSize + ';line-height:' + cs.lineHeight + ';font-family:' + cs.fontFamily;
+        host.innerHTML = sh.innerHTML; document.body.appendChild(host);
+        var h = host.offsetHeight * 1.05; host.remove(); /* print rules add ~5% height */
+        var pageH = (land ? 194 : 281) / 25.4 * 96, z = 1;
+        if (h > pageH - 50 && h < pageH * 1.15) z = (pageH - 50) / h; /* keeps a safety margin so no empty extra page appears */
+        if (z < 1) st.textContent = css(land, z.toFixed(4));
       }
     } catch (e) {}
   }
@@ -13602,6 +13613,60 @@ function waCredsOffer(o) {
     } catch (e) {}
   }
   var _ru = renderUsers; renderUsers = function () { var r = _ru.apply(this, arguments); addBtns(); return r; };
+})();
+
+/* ===== v2.02: uniform user-card buttons + Windows left rail for the home buttons ===== */
+(function () {
+  var st = document.createElement('style'); st.id = 'v202-style';
+  st.textContent =
+    '.ucard-acts{display:flex;flex-direction:column;gap:6px;width:150px;flex:none;margin-inline-start:auto}' +
+    '.ucard-acts .btn{width:100%!important;height:38px;min-height:38px;padding:0 8px!important;margin:0!important;display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;white-space:nowrap;box-sizing:border-box;border-radius:12px}' +
+    '@media (min-width:700px){' +
+    'html.platform-windows #view-home{padding-left:52px;box-sizing:border-box}' +
+    'html.platform-windows .filters-toolbar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;transform:none!important}' +
+    'html.platform-windows #view-home .filters-chips{position:fixed;left:0;top:132px;bottom:8px;z-index:60;display:flex;flex-direction:column;align-items:flex-start;gap:3px;overflow-y:auto;overflow-x:hidden;padding:2px 0;flex:none;width:auto;min-width:0;scrollbar-width:none}' +
+    'html.platform-windows #view-home .filters-chips::-webkit-scrollbar{display:none}' +
+    'html.platform-windows #view-home .filters-chips>.chip{display:flex;align-items:center;flex:none;width:42px;height:28px;padding:0!important;margin:0!important;overflow:hidden;white-space:nowrap;border-radius:0 16px 16px 0;box-shadow:0 2px 8px rgba(20,40,77,.18);transition:width .25s cubic-bezier(.2,.8,.2,1),background .2s;cursor:pointer;box-sizing:border-box;font-size:12.5px}' +
+    'html.platform-windows #view-home .filters-chips>.chip:hover,html.platform-windows #view-home .filters-chips>.chip:focus-visible{width:210px}' +
+    'html.platform-windows #view-home .filters-chips>.chip .rl-ic{flex:none;width:42px;text-align:center;font-size:15px}' +
+    'html.platform-windows #view-home .filters-chips>.chip .rl-tx{padding-inline-end:12px;opacity:0;transition:opacity .2s .05s}' +
+    'html.platform-windows #view-home .filters-chips>.chip:hover .rl-tx,html.platform-windows #view-home .filters-chips>.chip:focus-visible .rl-tx{opacity:1}' +
+    '}';
+  document.head.appendChild(st);
+  var IC = { all: '📋', pending: '⏳', 'in progress': '🔧', completed: '✔️', delivered: '🚚' };
+  function railify() {
+    try {
+      if (!document.documentElement.classList.contains('platform-windows')) return;
+      var box = document.querySelector('#filters .filters-chips'); if (!box) return;
+      box.querySelectorAll(':scope>.chip').forEach(function (c) {
+        if (c.querySelector('.rl-ic')) return;
+        var txt = (c.textContent || '').trim(), m = txt.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u), ic, lb;
+        if (m) { ic = m[1]; lb = m[2]; } else { ic = IC[txt.toLowerCase()] || txt.charAt(0).toUpperCase(); lb = txt; }
+        c.title = lb;
+        c.innerHTML = '<span class="rl-ic">' + ic + '</span><span class="rl-tx">' + esc(lb) + '</span>';
+      });
+    } catch (e) {}
+  }
+  var _rh = window.renderHome;
+  if (typeof _rh === 'function') window.renderHome = function () { var r = _rh.apply(this, arguments); railify(); return r; };
+  try { new MutationObserver(function () { railify(); }).observe(document.getElementById('filters'), { childList: true, subtree: false }); } catch (e) {}
+  /* user cards: every action button same size, neatly stacked */
+  function tidyCards() {
+    try {
+      var body = document.getElementById('users-body'); if (!body) return;
+      body.querySelectorAll('.user-card').forEach(function (c) {
+        if (c.querySelector('.ucard-acts')) return;
+        var btns = [].filter.call(c.querySelectorAll('.btn'), function (b) {
+          var p = b.parentElement; return p === c || (p.parentElement === c && /flex-direction:column/.test(p.getAttribute('style') || ''));
+        });
+        if (!btns.length) return;
+        var w = document.createElement('div'); w.className = 'ucard-acts';
+        btns.forEach(function (b) { var p = b.parentElement; w.appendChild(b); if (p !== c && !p.children.length) p.remove(); });
+        c.appendChild(w);
+      });
+    } catch (e) {}
+  }
+  var _ru2 = renderUsers; renderUsers = function () { var r = _ru2.apply(this, arguments); tidyCards(); return r; };
 })();
 </script>
 </body>
