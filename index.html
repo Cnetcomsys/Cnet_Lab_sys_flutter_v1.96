@@ -11366,6 +11366,7 @@ function devOnRegistered(ent, a) {
 function subCheckAll() {
   var reg = coRegistry(), changed = false;
   reg.forEach(function (c) {
+    if (c.remote) return;
     if (!c.sub) { c.sub = subNew(); c.sub.notified.registered = true; changed = true; }
     var s = c.sub, n = s.notified = s.notified || {}, info = subInfo(c), a = subCfgOf(c.id), nm = a.labName || c.name, cc = a.labEmail || '';
     if (info.state === 'expired' && info.type === 'first' && !n.trialEnd) {
@@ -12555,7 +12556,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v1.99';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.00';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13172,6 +13173,7 @@ async function cloudSync() {
     if (!r || !r.ok) { cfg.err = (r && r.error) || 'network'; cloudSaveCfg(cfg); return; }
     cfg.err = '';
     var changed = cApply(all, ACTIVE_CO, d.pushed, cfg, CLOUD_CRED.user);
+    cApplyReg(r);
     if (seq === cloudDirtySeq) cloudDirtyFlag = false;
     var again = !!cfg.resetSince;
     cfg.since = again ? 0 : Math.max(0, lastNow - 15000); cfg.resetSince = false;
@@ -13183,9 +13185,15 @@ async function cloudSync() {
 }
 function cloudDirty() { cloudDirtyFlag = true; cloudDirtySeq++; if (cloudDeb) clearTimeout(cloudDeb); cloudDeb = setTimeout(function () { cloudSync(); }, 3000); }
 function cloudStart() {
-  if (!cloudOn()) return;
-  cloudDirtyFlag = true; cloudSync();
-  if (!cloudTimer) cloudTimer = setInterval(function () { cloudSync(); }, 20000);
+  var go = function () {
+    try {
+      if (!cloudOn() && ACTIVE_CO && CLOUD_CRED && currentUser && (isSuper() || isPureAdmin())) { cloudEnable(true); return; }
+      if (!cloudOn()) return;
+      cloudDirtyFlag = true; cloudSync();
+      if (!cloudTimer) cloudTimer = setInterval(function () { cloudSync(); }, 20000);
+    } catch (e) { console.error(e); }
+  };
+  cloudRegUpsert().then(go, go);
 }
 function cloudErrText(e) {
   return ({ network: joL('No internet connection', 'لا يوجد اتصال بالإنترنت'), bad_auth: joL('Wrong login, or this laboratory code is already used by another laboratory', 'بيانات الدخول غير صحيحة أو الرمز مستخدم لمختبر آخر'), no_lab: joL('Laboratory not found in the cloud', 'المختبر غير موجود في السحابة'), bad_code: joL('Invalid laboratory code', 'رمز المختبر غير صحيح'), user_taken: t('userTaken') })[e] || (joL('Cloud error: ', 'خطأ سحابي: ') + e);
@@ -13222,8 +13230,7 @@ function cloudErrText(e) {
     try { if (!isDoctor() && (isSuper() || isPureAdmin())) { var b = document.getElementById('jo-body'); if (b) b.insertAdjacentHTML('afterbegin', cloudCardHtml()); } } catch (e) {}
     return r;
   };
-  var _sg = subGate; subGate = function () { var c = subCompany(ACTIVE_CO); if (c && c.joined) return; return _sg.apply(this, arguments); };
-  var _drg = docRegister;
+    var _drg = docRegister;
   docRegister = function () { var c = (document.getElementById('dr-code').value || '').trim(); if (/^[0-9]{8}$/.test(c) && coFindByCode(c) === null) return cloudRegister('doctor'); return _drg.apply(this, arguments); };
   var _rtc = registerTech;
   registerTech = function () { var c = (document.getElementById('reg-code').value || '').trim(); if (/^[0-9]{8}$/.test(c) && coFindByCode(c) === null) return cloudRegister('tech'); return _rtc.apply(this, arguments); };
@@ -13265,7 +13272,7 @@ async function cloudJoin(code, u, p) {
   if (cid === null) {
     var nm = ''; (r.items || []).forEach(function (it) { if (it.coll === STORAGE_ACCT_CFG && it.data && it.data.j) nm = it.data.j.labName || nm; });
     cid = uid(); var reg = coRegistry();
-    reg.push({ id: cid, name: nm || 'Laboratory', code: code, createdAt: new Date().toISOString(), sub: subNew(), joined: true, acct: { labName: nm } }); regSave(reg);
+    reg.push({ id: cid, name: nm || 'Laboratory', code: code, createdAt: new Date().toISOString(), sub: subNew(), joined: true }); regSave(reg);
   }
   var cfg = cloudCfg(cid); cfg.on = true; cfg.err = ''; cfg.snap = cfg.snap || {};
   var changed = cApply(r.items || [], cid, {}, cfg, u);
@@ -13299,23 +13306,129 @@ async function cloudFallbackLogin(u, p) {
 /* ---- admin UI: Backup & Security → Cloud sync ---- */
 function cloudCardHtml() {
   var c = cloudCfg(), on = !!c.on, when = c.last ? new Date(c.last).toLocaleString() : '—';
-  var st = on ? '<div style="font-size:13px;margin-bottom:6px;color:' + (c.err ? '#c62828' : '#17803d') + ';font-weight:700">' + (c.err ? '⚠ ' + esc(cloudErrText(c.err)) : '● ' + joL('ON', 'يعمل')) + '</div><div style="font-size:12px;color:#555;margin-bottom:8px">' + joL('Last sync', 'آخر مزامنة') + ': ' + esc(when) + '</div>' : '';
-  var btns = on ? '<button class="btn btn-primary btn-sm" onclick="cloudSyncNow()">🔄 ' + joL('Sync now', 'مزامنة الآن') + '</button> <button class="btn btn-outline btn-sm" onclick="cloudDisable()">' + joL('Turn off', 'إيقاف') + '</button>' : '<button class="btn btn-primary" onclick="cloudEnable()">☁ ' + joL('Turn on cloud sync', 'تشغيل المزامنة السحابية') + '</button>';
+  var st = on ? '<div style="font-size:13px;margin-bottom:6px;color:' + (c.err ? '#c62828' : '#17803d') + ';font-weight:700">' + (c.err ? '⚠ ' + esc(cloudErrText(c.err)) : '● ' + joL('ON (always on)', 'يعمل (دائماً)')) + '</div><div style="font-size:12px;color:#555;margin-bottom:8px">' + joL('Last sync', 'آخر مزامنة') + ': ' + esc(when) + '</div>' : '';
+  var btns = on ? '<button class="btn btn-primary btn-sm" onclick="cloudSyncNow()">🔄 ' + joL('Sync now', 'مزامنة الآن') + '</button>' : '<button class="btn btn-primary" onclick="cloudEnable()">☁ ' + joL('Turn on cloud sync', 'تشغيل المزامنة السحابية') + '</button>';
   return joCard('<div style="font-weight:800;margin-bottom:6px">☁ ' + joL('Cloud sync (all devices)', 'المزامنة السحابية (كل الأجهزة)') + '</div><div style="font-size:12px;color:#555;margin-bottom:8px">' + joL('Keeps this laboratory’s data in the cloud so doctors, technicians and other devices see the same data. Doctors and technicians register with the laboratory code ', 'تحفظ بيانات المختبر في السحابة ليرى الأطباء والفنيون والأجهزة الأخرى نفس البيانات. يسجّل الأطباء والفنيون برمز المختبر ') + '<b>' + esc(coMyCode()) + '</b>.</div>' + st + btns);
 }
-async function cloudEnable() {
+async function cloudEnable(silent) {
   if (!(isSuper() || isPureAdmin()) || !CLOUD_CRED) return;
   try { if (!localStorage.getItem(STORAGE_SUPER_CRED)) saveSuperCred(getSuperCred()); } catch (e) {}
   var cfg = cloudCfg(); cfg.on = true; cfg.since = 0; cfg.snap = {}; cfg.err = ''; cloudSaveCfg(cfg);
-  cloudDirtyFlag = true; toast('☁ ' + joL('Syncing…', 'جارٍ المزامنة…'));
+  cloudDirtyFlag = true; if (!silent) toast('☁ ' + joL('Syncing…', 'جارٍ المزامنة…'));
   await cloudSync();
   cfg = cloudCfg();
-  if (cfg.err) { var m = cloudErrText(cfg.err); cfg.on = false; cloudSaveCfg(cfg); toast(m); }
-  else { toast('☁ ' + joL('Cloud sync is ON', 'المزامنة السحابية تعمل')); if (!cloudTimer) cloudTimer = setInterval(function () { cloudSync(); }, 20000); }
-  joBackup();
+  if (cfg.err) { var m = cloudErrText(cfg.err); cfg.on = false; cloudSaveCfg(cfg); if (!silent) toast(m); }
+  else { if (!silent) toast('☁ ' + joL('Cloud sync is ON', 'المزامنة السحابية تعمل')); if (!cloudTimer) cloudTimer = setInterval(function () { cloudSync(); }, 20000); }
+  if (!silent) joBackup();
 }
 async function cloudSyncNow() { cloudDirtyFlag = true; await cloudSync(); var c = cloudCfg(); toast(c.err ? cloudErrText(c.err) : '☁ ' + joL('Synced', 'تمت المزامنة')); joBackup(); }
-function cloudDisable() { var c = cloudCfg(); c.on = false; cloudSaveCfg(c); joBackup(); }
+function cloudDisable() { /* cloud sync stays on once enabled */ }
+
+/* ===== v2.00: controller (developer) <-> cloud: subscriptions, prices, contact, broadcasts reach every device ===== */
+function cApplyReg(r) {
+  if (window.__DEV) return;
+  try {
+    var reg = coRegistry(), c = ACTIVE_CO ? reg.find(function (x) { return x.id === ACTIVE_CO; }) : null, ch = false;
+    if (c && r.reg && r.reg.sub && Number(r.reg.sub_ts) > (Number(c.subTs) || 0)) {
+      c.sub = r.reg.sub; if (r.reg.price) c.price = r.reg.price; else delete c.price; c.subTs = r.reg.sub_ts; ch = true;
+    }
+    if (ch) { regSave(reg); subGate(); }
+    var m = r.meta;
+    if (m && Number(m.ts) > (Number(coRawGet('danty_dev_metats_v1')) || 0)) {
+      if (m.cfg && Object.keys(m.cfg).length) coRawSet(DEV_CFG_KEY, JSON.stringify(m.cfg));
+      if (m.prof && Object.keys(m.prof).length) { coRawSet(DEV_PROF_KEY, JSON.stringify(m.prof)); DEV_EMAIL = devProfile().email || DEV_EMAIL; }
+      if (Array.isArray(m.bc)) {
+        var local = bcAll();
+        m.bc.forEach(function (x) { var l = local.find(function (y) { return y.id === x.id; }), rb = x.readBy || []; if (l && l.readBy) l.readBy.forEach(function (q) { if (!rb.some(function (z) { return z.cid === q.cid && z.u === q.u; })) rb.push(q); }); x.readBy = rb; });
+        bcSave(m.bc);
+      }
+      coRawSet('danty_dev_metats_v1', String(m.ts));
+      if (ch === false && c) subGate();
+    }
+  } catch (e) { console.error(e); }
+}
+function devInfoOf(c) { var a = subCfgOf(c.id) || {}; return { labName: a.labName, labEmail: a.labEmail, labPhone: a.labPhone, country: a.country, currency: a.currency, labAddress: a.labAddress, labPoBox: a.labPoBox, trn: a.trn }; }
+function cloudRegUpsert() {
+  if (!ACTIVE_CO || window.__DEV) return Promise.resolve();
+  var c = subCompany(ACTIVE_CO); if (!c || !c.code || c.joined) return Promise.resolve();
+  return cloudRpc('reg_upsert', { p_code: c.code, p_name: c.name || '', p_info: devInfoOf(c), p_trial_start: (c.sub && c.sub.trialStart) || null });
+}
+var DEV_CRED = null, devCloudBusy = false;
+function devRegHash(c) { return cHash(JSON.stringify([c.sub || null, c.price || null, c.name || ''])); }
+function devMeta() { var j = function (k, d) { try { return JSON.parse(coRawGet(k) || 'null') || d; } catch (e) { return d; } }; return { cfg: j(DEV_CFG_KEY, {}), prof: j(DEV_PROF_KEY, {}), bc: bcAll() }; }
+async function devCloudTick() {
+  if (!window.__DEV || !DEV_CRED || devCloudBusy) return;
+  devCloudBusy = true;
+  try {
+    coEnsureCodes();
+    var q = { p_user: DEV_CRED.user, p_hash: DEV_CRED.hash }, r = await cloudRpc('dev_list', q);
+    if (r && !r.ok && r.error === 'bad_auth') {
+      var b = await cloudRpc('dev_set_auth', { p_old_user: 'cnet', p_old_hash: DEV_HASH, p_new_user: DEV_CRED.user, p_new_hash: DEV_CRED.hash });
+      if (b && b.ok) r = await cloudRpc('dev_list', q);
+    }
+    if (!r || !r.ok) { window.__devCloudErr = (r && r.error) || 'network'; return; }
+    window.__devCloudErr = ''; window.__devCloudAt = Date.now();
+    var reg = coRegistry(), changed = false, known = null;
+    try { known = JSON.parse(coRawGet('danty_dev_known_v1') || 'null'); } catch (e) {}
+    (r.regs || []).forEach(function (rr) {
+      var c = reg.find(function (x) { return x.code === rr.code; });
+      if (!c) {
+        if (known && known.indexOf(rr.code) >= 0) return;
+        c = { id: uid(), name: rr.name || 'Laboratory', code: rr.code, createdAt: rr.created_at, sub: rr.sub, remote: true, subTs: rr.sub_ts };
+        if (rr.price) c.price = rr.price; c.subPushed = devRegHash(c); reg.push(c);
+        if (rr.info && !coRawGet(coKey(c.id, STORAGE_ACCT_CFG))) coRawSet(coKey(c.id, STORAGE_ACCT_CFG), JSON.stringify(rr.info));
+        changed = true;
+      } else if (Number(rr.sub_ts) > (Number(c.subTs) || 0) && devRegHash(c) === c.subPushed) {
+        c.sub = rr.sub; if (rr.price) c.price = rr.price; else delete c.price; c.subTs = rr.sub_ts; c.subPushed = devRegHash(c); changed = true;
+      }
+    });
+    var m = r.meta || {};
+    if (!coRawGet(DEV_CFG_KEY) && m.cfg && Object.keys(m.cfg).length) coRawSet(DEV_CFG_KEY, JSON.stringify(m.cfg));
+    if (!coRawGet(DEV_PROF_KEY) && m.prof && Object.keys(m.prof).length) coRawSet(DEV_PROF_KEY, JSON.stringify(m.prof));
+    if (!bcAll().length && Array.isArray(m.bc) && m.bc.length) bcSave(m.bc);
+    var items = [], codes = reg.map(function (c) { return c.code; }).filter(Boolean);
+    reg.forEach(function (c) { if (c.code && c.sub && devRegHash(c) !== c.subPushed) items.push({ code: c.code, name: c.name, info: devInfoOf(c), price: c.price || null, sub: c.sub, created_at: c.createdAt }); });
+    var deleted = known ? known.filter(function (k) { return codes.indexOf(k) < 0; }) : [];
+    var meta = devMeta(), mh = cHash(JSON.stringify(meta)), pushMeta = mh !== coRawGet('danty_dev_metahash_v1'), ok = true;
+    if (items.length || deleted.length || pushMeta) {
+      var p = await cloudRpc('dev_push', { p_user: q.p_user, p_hash: q.p_hash, p_regs: items, p_meta: pushMeta ? meta : null, p_deleted: deleted });
+      if (p && p.ok) {
+        (p.regs || []).forEach(function (x) { var c = reg.find(function (y) { return y.code === x.code; }); if (c) { c.subTs = x.sub_ts; c.subPushed = devRegHash(c); changed = true; } });
+        if (pushMeta) coRawSet('danty_dev_metahash_v1', mh);
+      } else { ok = false; window.__devCloudErr = (p && p.error) || 'network'; }
+    }
+    if (ok) coRawSet('danty_dev_known_v1', JSON.stringify(codes));
+    if (changed) { _regSave0(reg); try { if (document.getElementById('dev-console') && !document.getElementById('dev-overlay')) devRender(); } catch (e) {} }
+  } catch (e) { console.error(e); }
+  finally { devCloudBusy = false; }
+}
+var _regSave0 = regSave;
+regSave = function (reg) { _regSave0(reg); if (window.__DEV) setTimeout(devCloudTick, 400); };
+setInterval(function () { devCloudTick(); }, 6000);
+(function () {
+  var _dl2 = doLogin;
+  doLogin = function () {
+    var ue = document.getElementById('login-user'), pe = document.getElementById('login-pass'), u = ue ? (ue.value || '').trim() : '', p = pe ? pe.value || '' : '';
+    var res = _dl2.apply(this, arguments);
+    try { if (window.__DEV && u && p) { DEV_CRED = { user: u.toLowerCase(), hash: sha256(p) }; setTimeout(devCloudTick, 300); } } catch (e) {}
+    return res;
+  };
+  var _sv = dxLoginSave;
+  dxLoginSave = function () {
+    var old = DEV_CRED, r = _sv.apply(this, arguments);
+    try {
+      var nh = coRawGet(DEV_PW_KEY) || DEV_HASH, nu = DEV_USER;
+      if (old && (old.user !== nu || old.hash !== nh)) { cloudRpc('dev_set_auth', { p_old_user: old.user, p_old_hash: old.hash, p_new_user: nu, p_new_hash: nh }); DEV_CRED = { user: nu, hash: nh }; }
+    } catch (e) {}
+    return r;
+  };
+  var _dch = devCompaniesHtml;
+  devCompaniesHtml = function () {
+    var h = _dch.apply(this, arguments), e = window.__devCloudErr, ok = window.__devCloudAt;
+    var line = '☁ ' + (e ? '<span style="color:#c62828">' + esc(cloudErrText(e)) + '</span>' : 'Synced with the cloud — laboratories from every device are listed here, and any change you make (suspend, extend, payment, price, contact, broadcast) reaches all devices within seconds.' + (ok ? ' Last: ' + new Date(ok).toLocaleTimeString() : ''));
+    return h.replace('Shows laboratories registered on this device/browser (data is stored per device).', line);
+  };
+})();
 </script>
 </body>
 </html>
