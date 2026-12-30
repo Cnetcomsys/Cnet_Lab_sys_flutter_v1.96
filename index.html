@@ -12561,7 +12561,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.02';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.03';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13631,6 +13631,9 @@ function waCredsOffer(o) {
     'html.platform-windows #view-home .filters-chips>.chip .rl-ic{flex:none;width:42px;text-align:center;font-size:15px}' +
     'html.platform-windows #view-home .filters-chips>.chip .rl-tx{padding-inline-end:12px;opacity:0;transition:opacity .2s .05s}' +
     'html.platform-windows #view-home .filters-chips>.chip:hover .rl-tx,html.platform-windows #view-home .filters-chips>.chip:focus-visible .rl-tx{opacity:1}' +
+    'html.platform-windows #due-alerts{max-width:1120px;width:100%;margin-left:auto;margin-right:auto;box-sizing:border-box;padding-left:14px;padding-right:14px}' +
+    'html.platform-windows #filters.vs-float{position:relative;padding-top:0!important}' +
+    'html.platform-windows #filters.vs-float .view-switch{position:absolute;top:-42px;right:14px;margin:0;z-index:3}' +
     '}';
   document.head.appendChild(st);
   var IC = { all: '📋', pending: '⏳', 'in progress': '🔧', completed: '✔️', delivered: '🚚' };
@@ -13647,6 +13650,17 @@ function waCredsOffer(o) {
       });
     } catch (e) {}
   }
+  function floatSwitch() {
+    try {
+      if (!document.documentElement.classList.contains('platform-windows')) return;
+      var f = document.getElementById('filters'), d = document.getElementById('due-alerts'); if (!f) return;
+      f.classList.toggle('vs-float', !!(d && d.querySelector('.due-chip')));
+    } catch (e) {}
+  }
+  var _rh0 = window.renderHome;
+  if (typeof _rh0 === 'function') window.renderHome = function () { var r = _rh0.apply(this, arguments); floatSwitch(); return r; };
+  try { new MutationObserver(floatSwitch).observe(document.getElementById('due-alerts'), { childList: true, subtree: true }); } catch (e) {}
+  setTimeout(floatSwitch, 800);
   var _rh = window.renderHome;
   if (typeof _rh === 'function') window.renderHome = function () { var r = _rh.apply(this, arguments); railify(); return r; };
   try { new MutationObserver(function () { railify(); }).observe(document.getElementById('filters'), { childList: true, subtree: false }); } catch (e) {}
