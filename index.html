@@ -4077,7 +4077,7 @@ function buildPrintHTML(o) {
   };
   const hdrTh = t => `<th style="text-align:center;font-weight:800;color:${LAB};font-size:9pt;padding-bottom:0.5mm">${t}</th>`;
   const box = (title, val) => `<div style="border:1.2px solid #444;margin-bottom:2mm;padding:0.7mm 1.6mm 1.2mm"><div style="font-weight:800;color:${LAB};font-size:9.5pt;margin-bottom:0.8mm">${title}</div><div style="border:1.2px solid #444;height:5.4mm;line-height:5.4mm;padding:0 1.5mm;font-weight:800;font-size:10pt;background:#fff">${val || '&nbsp;'}</div></div>`;
-  const ruled = (txt) => `<div style="min-height:24mm;padding:0 2.5mm;font-size:9.5pt;font-weight:600;color:#17224f;line-height:7mm;white-space:pre-wrap;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 6.6mm,#c9c9c9 6.6mm,#c9c9c9 7mm);-webkit-print-color-adjust:exact;print-color-adjust:exact">${txt ? esc(txt) : '&nbsp;'}</div>`;
+  const ruled = (txt) => `<div style="position:relative;min-height:24mm;padding:0 2.5mm;font-size:9.5pt;font-weight:600;color:#17224f;line-height:7mm;white-space:pre-wrap">${[1,2,3].map(n => `<i style="position:absolute;left:0;right:0;top:${n * 7 - 0.4}mm;height:0;border-bottom:0.4mm solid #c9c9c9;display:block"></i>`).join('')}<span style="position:relative">${txt ? esc(txt) : '&nbsp;'}</span></div>`;
   const techLine = `${blank(getTechName(o.assignedTech))} · ${esc(statusLabel(o.status))}`;
 
   return `<div class="psheet" style="font-size:9pt;line-height:1.2;padding:0;color:#111;font-family:Arial,Helvetica,sans-serif">
@@ -9884,16 +9884,19 @@ function setApplianceType(c) {
   if (cur === c) return;
   ensureRestTeethShape(formState.restorations);
   const other = REST_TYPES.filter(rt => (rt.cat || 'fixed') !== c && formState.restorations[rt.key].selected);
-  if (other.length && !confirm(lang === 'ar' ? 'سيتم مسح البنود المحددة من النوع الحالي. متابعة؟' : 'Items selected under the current type will be cleared. Continue?')) return;
-  REST_TYPES.forEach(rt => {
-    if ((rt.cat || 'fixed') !== c) formState.restorations[rt.key] = { selected: false, f: false, e: false, z: false, m: false, unit: '', veneerE: false, veneerF: false, veneerPF: false, teeth: [] };
-  });
-  formState.applianceType = c;
-  activeRestKey = null;
-  syncGlobalTeethFromRests();
-  const any = REST_TYPES.some(rt => formState.restorations[rt.key].selected);
-  if (!any) { formState.selectedUpper = []; formState.selectedLower = []; formState.totalUnits = ''; }
-  renderForm();
+  const go = () => {
+    REST_TYPES.forEach(rt => {
+      if ((rt.cat || 'fixed') !== c) formState.restorations[rt.key] = { selected: false, f: false, e: false, z: false, m: false, unit: '', veneerE: false, veneerF: false, veneerPF: false, teeth: [] };
+    });
+    formState.applianceType = c;
+    activeRestKey = null;
+    syncGlobalTeethFromRests();
+    const any = REST_TYPES.some(rt => formState.restorations[rt.key].selected);
+    if (!any) { formState.selectedUpper = []; formState.selectedLower = []; formState.totalUnits = ''; }
+    renderForm();
+  };
+  if (other.length) askConfirm(lang === 'ar' ? 'سيتم مسح البنود المحددة من النوع الحالي. متابعة؟' : 'Items selected under the current type will be cleared. Continue?', go);
+  else go();
 }
 
 function paperFormHtml(f) {
@@ -11628,7 +11631,7 @@ function devClearNotifs() { askConfirm('Delete ALL notifications?', function () 
 /* ---- broadcast ---- */
 function devBcTargets() {
   var out = [{ id: '', name: devLabName(''), users: devUsersOf('').map(function (u) { return u.username; }).concat((devSuperOf('') || {}).username || []) }];
-  coRegistry().forEach(function (c) { var sc = devSuperOf(c.id); out.push({ id: c.id, name: devLabName(c.id), users: (sc ? [sc.username] : []).concat(devUsersOf(c.id).map(function (u) { return u.username; })) }); });
+  coRegistry().forEach(function (c) { var sc = devSuperOf(c.id); out.push({ id: c.code || c.id, name: devLabName(c.id), users: (sc ? [sc.username] : []).concat(devUsersOf(c.id).map(function (u) { return u.username; })) }); });
   return out;
 }
 function devBcHtml() {
@@ -11666,6 +11669,7 @@ function devBcSend() {
 function devBcDel(id) { askConfirm('Delete this broadcast message?', function () { bcSave(bcAll().filter(function (m) { return m.id !== id; })); devRender(); }); }
 function bcPending() {
   var cid = ACTIVE_CO || '', u = currentUser && currentUser.username; if (!u) return [];
+  try { var _c = ACTIVE_CO && subCompany(ACTIVE_CO); if (_c && _c.code) cid = _c.code; } catch (e) {}
   return bcAll().filter(function (m) { var t = m.targets[cid]; return Date.now() < new Date(m.expires).getTime() && t && (t === '*' || t.indexOf(u) >= 0) && !m.readBy.some(function (r) { return r.cid === cid && r.u === u; }); });
 }
 function bcShow() {
@@ -11675,6 +11679,7 @@ function bcShow() {
     '<button class="btn btn-primary" id="bc-ok">OK</button></div>');
   ov.querySelector('#bc-ok').onclick = function () {
     var cid = ACTIVE_CO || '', u = currentUser.username, ids = p.map(function (m) { return m.id; }), a = bcAll();
+    try { var _c = ACTIVE_CO && subCompany(ACTIVE_CO); if (_c && _c.code) cid = _c.code; } catch (e) {}
     a.forEach(function (m) { if (ids.indexOf(m.id) >= 0) m.readBy.push({ cid: cid, u: u, at: new Date().toISOString() }); }); bcSave(a); ov.remove();
   };
 }
@@ -12556,7 +12561,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.00';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.01';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13330,7 +13335,7 @@ function cApplyReg(r) {
   try {
     var reg = coRegistry(), c = ACTIVE_CO ? reg.find(function (x) { return x.id === ACTIVE_CO; }) : null, ch = false;
     if (c && r.reg && r.reg.sub && Number(r.reg.sub_ts) > (Number(c.subTs) || 0)) {
-      c.sub = r.reg.sub; if (r.reg.price) c.price = r.reg.price; else delete c.price; c.subTs = r.reg.sub_ts; ch = true;
+      c.sub = r.reg.sub; c.acct = r.reg.sub.acct !== false; if (r.reg.price) c.price = r.reg.price; else delete c.price; c.subTs = r.reg.sub_ts; ch = true;
     }
     if (ch) { regSave(reg); subGate(); }
     var m = r.meta;
@@ -13374,12 +13379,12 @@ async function devCloudTick() {
       var c = reg.find(function (x) { return x.code === rr.code; });
       if (!c) {
         if (known && known.indexOf(rr.code) >= 0) return;
-        c = { id: uid(), name: rr.name || 'Laboratory', code: rr.code, createdAt: rr.created_at, sub: rr.sub, remote: true, subTs: rr.sub_ts };
+        c = { id: uid(), name: rr.name || 'Laboratory', code: rr.code, createdAt: rr.created_at, sub: rr.sub, acct: (rr.sub || {}).acct !== false, remote: true, subTs: rr.sub_ts };
         if (rr.price) c.price = rr.price; c.subPushed = devRegHash(c); reg.push(c);
         if (rr.info && !coRawGet(coKey(c.id, STORAGE_ACCT_CFG))) coRawSet(coKey(c.id, STORAGE_ACCT_CFG), JSON.stringify(rr.info));
         changed = true;
       } else if (Number(rr.sub_ts) > (Number(c.subTs) || 0) && devRegHash(c) === c.subPushed) {
-        c.sub = rr.sub; if (rr.price) c.price = rr.price; else delete c.price; c.subTs = rr.sub_ts; c.subPushed = devRegHash(c); changed = true;
+        c.sub = rr.sub; c.acct = (rr.sub || {}).acct !== false; if (rr.price) c.price = rr.price; else delete c.price; c.subTs = rr.sub_ts; c.subPushed = devRegHash(c); changed = true;
       }
     });
     var m = r.meta || {};
@@ -13398,6 +13403,7 @@ async function devCloudTick() {
       } else { ok = false; window.__devCloudErr = (p && p.error) || 'network'; }
     }
     if (ok) coRawSet('danty_dev_known_v1', JSON.stringify(codes));
+    try { await devLabUsersFetch(reg, q); } catch (e) {}
     if (changed) { _regSave0(reg); try { if (document.getElementById('dev-console') && !document.getElementById('dev-overlay')) devRender(); } catch (e) {} }
   } catch (e) { console.error(e); }
   finally { devCloudBusy = false; }
@@ -13428,6 +13434,174 @@ setInterval(function () { devCloudTick(); }, 6000);
     var line = '☁ ' + (e ? '<span style="color:#c62828">' + esc(cloudErrText(e)) + '</span>' : 'Synced with the cloud — laboratories from every device are listed here, and any change you make (suspend, extend, payment, price, contact, broadcast) reaches all devices within seconds.' + (ok ? ' Last: ' + new Date(ok).toLocaleTimeString() : ''));
     return h.replace('Shows laboratories registered on this device/browser (data is stored per device).', line);
   };
+})();
+
+/* ===== v2.01 Direct Print = same layout as the A4 preview (fixed 190mm/277mm sheet, page by page) ===== */
+(function () {
+  var st = document.createElement('style'); st.id = 'print-fit-style'; document.head.appendChild(st);
+  function css(land) {
+    var w = land ? 277 : 190;
+    return '@media print{@page{size:A4 ' + (land ? 'landscape' : 'portrait') + ';margin:8mm 10mm}' +
+      'html,body{width:auto!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important}' +
+      'body>*:not(#print-area){display:none!important}' +
+      '#print-area{display:block!important;visibility:visible!important;position:static!important;width:' + w + 'mm!important;max-width:' + w + 'mm!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;box-sizing:border-box!important;background:#fff!important}' +
+      '#print-area *{visibility:visible!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '#print-area .psheet,#print-area .preview-sheet{width:100%!important;max-width:100%!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;box-shadow:none!important;zoom:1!important}' +
+      '#print-area tr,#print-area img{page-break-inside:avoid;break-inside:avoid}}';
+  }
+  function apply() {
+    try {
+      var land = window._printOrientation === 'landscape';
+      st.textContent = css(land);
+      var old = document.getElementById('landscape-print-style'); if (old) old.remove();
+      var pa = document.getElementById('print-area'), sh = document.getElementById('preview-sheet');
+      if (pa && sh) {
+        pa.innerHTML = sh.innerHTML;
+        var cs = getComputedStyle(sh);
+        pa.style.setProperty('font-size', cs.fontSize, 'important');
+        pa.style.setProperty('line-height', cs.lineHeight, 'important');
+        pa.style.setProperty('font-family', cs.fontFamily, 'important');
+      }
+    } catch (e) {}
+  }
+  ['openPrintModal', 'openPrintModalLandscape'].forEach(function (n) {
+    var f = window[n]; if (typeof f !== 'function') return;
+    window[n] = function () { var r = f.apply(this, arguments); apply(); return r; };
+  });
+  var _cl = window.closePrintPreview;
+  window.closePrintPreview = function () { var r = _cl.apply(this, arguments); st.textContent = ''; return r; };
+  window.sendToPrinter = function () {
+    var sh = document.getElementById('preview-sheet');
+    if (!sh || !sh.innerHTML.trim()) return;
+    apply();
+    requestAnimationFrame(function () { setTimeout(function () { try { window.print(); } catch (e) { toast('Use Download PDF or browser Print'); } }, 250); });
+  };
+})();
+
+/* ===== v2.01: controller can see / edit / delete users of laboratories on other devices; broadcasts target by lab code; accounting switch syncs ===== */
+window.__devLU = {};
+async function devLabUsersFetch(reg, q) {
+  for (var i = 0; i < reg.length; i++) {
+    var c = reg[i]; if (!c.code) continue;
+    var r = await cloudRpc('dev_lab_users', { p_user: q.p_user, p_hash: q.p_hash, p_code: c.code });
+    if (r && r.ok) window.__devLU[c.code] = { users: r.users || [], sup: r.super || null, at: Date.now() };
+  }
+}
+(function () {
+  var _uo = devUsersOf, _so = devSuperOf;
+  function cache(id) { try { var c = id && subCompany(id); return c && c.code && window.__devLU && window.__devLU[c.code]; } catch (e) { return null; } }
+  devUsersOf = function (id) { var k = cache(id); return k ? k.users : _uo.apply(this, arguments); };
+  devSuperOf = function (id) { var k = cache(id); return k && k.sup ? k.sup : _so.apply(this, arguments); };
+  var _sv = devSaveUser, _dl = devDelUser, _at = devAcctToggle;
+  devSaveUser = function (id, kind, old) {
+    var nuEl = document.getElementById('du-user'), nuv = nuEl ? nuEl.value.trim() : old;
+    var r = _sv.apply(this, arguments);
+    try {
+      var c = id && subCompany(id), k = cache(id);
+      if (c && c.code && k && DEV_CRED) {
+        var obj = kind === 'super' ? k.sup : k.users.find(function (x) { return x.username.toLowerCase() === nuv.toLowerCase(); });
+        if (obj) cloudRpc('dev_lab_user_save', { p_user: DEV_CRED.user, p_hash: DEV_CRED.hash, p_code: c.code, p_kind: kind === 'super' ? 'super' : 'user', p_old: old, p_obj: obj });
+      }
+    } catch (e) { console.error(e); }
+    return r;
+  };
+  devDelUser = function (id, uname) {
+    var c = id && subCompany(id);
+    if (c && c.code && DEV_CRED) {
+      askConfirm('Delete user ' + uname + '?', function () {
+        var k = cache(id); if (k) k.users = k.users.filter(function (x) { return x.username !== uname; });
+        cloudRpc('dev_lab_user_del', { p_user: DEV_CRED.user, p_hash: DEV_CRED.hash, p_code: c.code, p_uname: uname });
+        devDetail(id);
+      });
+      return;
+    }
+    return _dl.apply(this, arguments);
+  };
+  devAcctToggle = function (id) {
+    _at.apply(this, arguments);
+    try { if (id) { var reg = coRegistry(), x = reg.find(function (q) { return q.id === id; }); if (x && x.sub) { x.sub = Object.assign({}, x.sub, { acct: x.acct !== false }); regSave(reg); } } } catch (e) {}
+  };
+  var _th = devToolsHtml;
+  devToolsHtml = function () {
+    var e = window.__devCloudErr, ok = window.__devCloudAt;
+    var card = '<div style="background:#fff;border-radius:12px;padding:14px;margin-bottom:10px"><div style="font-weight:800;margin-bottom:6px">☁ Cloud sync (all devices)</div><div style="font-size:13px;font-weight:700;color:' + (e ? '#c62828' : '#17803d') + '">' + (e ? '⚠ ' + esc(cloudErrText(e)) : '● ON (always on)') + '</div><div style="font-size:12px;color:#555;margin:4px 0 8px">Last sync: ' + (ok ? esc(new Date(ok).toLocaleString()) : '—') + '. Laboratories, subscriptions, prices, contact details, broadcasts, accounting switch and user logins you change here reach every device automatically.</div><button class="btn btn-primary btn-sm" onclick="devCloudTick().then(function(){toast(\'☁ Synced\');devRender();})">🔄 Sync now</button></div>';
+    return card + _th.apply(this, arguments);
+  };
+})();
+
+/* ===== v2.01: send login details (app link, app name, username, password, company code) by WhatsApp ===== */
+var APP_LINK_DEFAULT = 'https://claude.ai/artifact/94r1AqYC71MayimWjddeHm';
+function waAppLink() { try { return localStorage.getItem('cnet_app_link') || APP_LINK_DEFAULT; } catch (e) { return APP_LINK_DEFAULT; } }
+function waCredsText(o) {
+  var ar = lang === 'ar', roleTxt = o.role === 'doctor' ? (ar ? 'طبيب (الدخول من "Doctor Login")' : 'Doctor (use "Doctor Login")') : o.role === 'tech' ? (ar ? 'فني' : 'Technician') : o.role === 'accountant' ? (ar ? 'محاسب' : 'Accountant') : (ar ? 'مدير' : 'Admin');
+  return (ar ? 'مرحباً ' : 'Hello ') + (o.name || '') + ',\n' + (ar ? 'بيانات الدخول إلى التطبيق:' : 'Your login details:') + '\n\n' +
+    '📱 ' + (ar ? 'اسم التطبيق: ' : 'App name: ') + APP_NAME + '\n' +
+    '🔗 ' + (ar ? 'رابط التطبيق: ' : 'App link: ') + o.link + '\n' +
+    '🏢 ' + (ar ? 'رمز المختبر: ' : 'Company code: ') + o.code + '\n' +
+    '👤 ' + (ar ? 'اسم المستخدم: ' : 'Username: ') + o.username + '\n' +
+    '🔑 ' + (ar ? 'كلمة المرور: ' : 'Password: ') + o.password + '\n' +
+    '🧑‍⚕️ ' + (ar ? 'نوع الحساب: ' : 'Account type: ') + roleTxt;
+}
+function waCredsOffer(o) {
+  try {
+    o.link = waAppLink(); o.code = o.code || coMyCode() || '';
+    var ar = lang === 'ar', ov = coModal('<div data-nofix="1"><div style="font-size:28px;text-align:center">💬</div><div style="font-weight:800;font-size:15px;text-align:center;margin-bottom:8px">' + (ar ? 'إرسال بيانات الدخول عبر واتساب' : 'Send login details by WhatsApp') + '</div>' +
+      '<div class="field"><label>WhatsApp</label><input id="wc-ph" type="tel" value="' + esc(o.whatsapp || '') + '"/></div>' +
+      '<div class="field"><label>' + (ar ? 'رابط التطبيق' : 'App link') + '</label><input id="wc-link" value="' + esc(o.link) + '"/></div>' +
+      '<div class="field"><label>' + (ar ? 'الرسالة' : 'Message') + '</label><textarea id="wc-msg" rows="9" style="width:100%;padding:8px;border:1px solid #cfd8d8;border-radius:8px;font-size:12px"></textarea></div>' +
+      '<div style="display:flex;gap:8px"><button class="btn btn-outline" style="flex:1" id="wc-no">' + (ar ? 'إغلاق' : 'Close') + '</button><button class="btn btn-primary" style="flex:1;background:#25a244" id="wc-go">💬 WhatsApp</button></div></div>');
+    var msg = ov.querySelector('#wc-msg'), lk = ov.querySelector('#wc-link');
+    msg.value = waCredsText(o);
+    lk.oninput = function () { o.link = lk.value.trim(); msg.value = waCredsText(o); };
+    ov.querySelector('#wc-no').onclick = function () { ov.remove(); };
+    ov.querySelector('#wc-go').onclick = function () {
+      var ph = normalizeWa(ov.querySelector('#wc-ph').value).replace(/^\+/, '').replace(/\D/g, '');
+      if (!ph) return toast(lang === 'ar' ? 'أدخل رقم واتساب' : 'Enter a WhatsApp number');
+      try { if (o.link) localStorage.setItem('cnet_app_link', o.link); } catch (e) {}
+      var a = document.createElement('a'); a.href = 'https://wa.me/' + ph + '?text=' + encodeURIComponent(msg.value); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+    };
+  } catch (e) { console.error(e); }
+}
+(function () {
+  var before = function () { return users.map(function (u) { return u.username; }); };
+  ['createStaffUser', 'createDoctorUser'].forEach(function (n) {
+    var f = window[n]; if (typeof f !== 'function') return;
+    window[n] = function () {
+      var b = before(), r = f.apply(this, arguments);
+      try { var nu = users.find(function (u) { return b.indexOf(u.username) < 0; }); if (nu) setTimeout(function () { waCredsOffer({ name: nu.name, username: nu.username, password: nu.password, role: nu.role, whatsapp: nu.whatsapp }); }, 150); } catch (e) {}
+      return r;
+    };
+  });
+  function selfReg(fn, ids, role, okId) {
+    var f = window[fn]; if (typeof f !== 'function') return;
+    window[fn] = function () {
+      var g = function (i) { var e = document.getElementById(i); return e ? (e.value || '').trim() : ''; };
+      var d = { name: g(ids.name), username: g(ids.user), password: (document.getElementById(ids.pass) || {}).value || '', whatsapp: g(ids.wa), code: g(ids.code), role: role };
+      var r = f.apply(this, arguments);
+      try { var ok = document.getElementById(okId); if (ok && !ok.classList.contains('hidden')) setTimeout(function () { waCredsOffer(d); }, 300); } catch (e) {}
+      return r;
+    };
+  }
+  selfReg('registerTech', { name: 'reg-name', user: 'reg-user', pass: 'reg-pass', wa: 'reg-wa', code: 'reg-code' }, 'tech', 'reg-success');
+  selfReg('docRegister', { name: 'dr-name', user: 'dr-user', pass: 'dr-pass', wa: 'dr-wa', code: 'dr-code' }, 'doctor', 'dr-ok');
+  /* per-user WhatsApp button in the Users page */
+  function addBtns() {
+    try {
+      if (!(isSuper() || isPureAdmin())) return;
+      var body = document.getElementById('users-body'); if (!body) return;
+      body.querySelectorAll('.user-card').forEach(function (c) {
+        if (c.querySelector('.wa-cred-btn')) return;
+        var un = c.querySelector('.uname'); if (!un) return;
+        var name = (un.firstChild ? un.firstChild.textContent : un.textContent || '').trim();
+        var u = users.find(function (x) { return x.username === name; }); if (!u) return;
+        var col = c.querySelector('div[style*="flex-direction:column"]') || c;
+        var b = document.createElement('button'); b.className = 'btn btn-outline btn-sm wa-cred-btn'; b.textContent = '💬 ' + (lang === 'ar' ? 'بيانات الدخول' : 'Login via WA');
+        b.onclick = function () { waCredsOffer({ name: u.name, username: u.username, password: u.password, role: u.role, whatsapp: u.whatsapp }); };
+        col.appendChild(b);
+      });
+    } catch (e) {}
+  }
+  var _ru = renderUsers; renderUsers = function () { var r = _ru.apply(this, arguments); addBtns(); return r; };
 })();
 </script>
 </body>
