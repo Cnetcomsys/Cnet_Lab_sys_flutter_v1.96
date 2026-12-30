@@ -1096,6 +1096,7 @@ if(document.readyState==='complete')done();else window.addEventListener('load',d
       <div class="sub" id="header-sub"></div>
     </div>
     <div class="header-actions">
+      <div class="lang-switch hidden" id="jobs-win-switch"><button class="lang-btn active" id="btn-jobs-win" onclick="goHome()">🦷 <span data-i18n="jobOrders">Job Orders</span></button></div>
       <div class="lang-switch" id="lang-switch-app">
         <button class="lang-btn active" id="btn-en" onclick="setLang('en')">EN</button>
         <button class="lang-btn" id="btn-ar" onclick="setLang('ar')">العربية</button>
@@ -12561,7 +12562,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.03';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.04';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13624,13 +13625,15 @@ function waCredsOffer(o) {
     '@media (min-width:700px){' +
     'html.platform-windows #view-home{padding-left:52px;box-sizing:border-box}' +
     'html.platform-windows .filters-toolbar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;transform:none!important}' +
-    'html.platform-windows #view-home .filters-chips{position:fixed;left:0;top:132px;bottom:8px;z-index:60;display:flex;flex-direction:column;align-items:flex-start;gap:3px;overflow-y:auto;overflow-x:hidden;padding:2px 0;flex:none;width:auto;min-width:0;scrollbar-width:none}' +
+    'html.platform-windows #view-home .filters-chips{position:fixed;left:0;top:92px;bottom:8px;z-index:60;display:flex;flex-direction:column;align-items:flex-start;gap:3px;overflow-y:auto;overflow-x:hidden;padding:2px 0;flex:none;width:auto;min-width:0;scrollbar-width:none}' +
     'html.platform-windows #view-home .filters-chips::-webkit-scrollbar{display:none}' +
     'html.platform-windows #view-home .filters-chips>.chip{display:flex;align-items:center;flex:none;width:42px;height:28px;padding:0!important;margin:0!important;overflow:hidden;white-space:nowrap;border-radius:0 16px 16px 0;box-shadow:0 2px 8px rgba(20,40,77,.18);transition:width .25s cubic-bezier(.2,.8,.2,1),background .2s;cursor:pointer;box-sizing:border-box;font-size:12.5px}' +
     'html.platform-windows #view-home .filters-chips>.chip:hover,html.platform-windows #view-home .filters-chips>.chip:focus-visible{width:210px}' +
     'html.platform-windows #view-home .filters-chips>.chip .rl-ic{flex:none;width:42px;text-align:center;font-size:15px}' +
     'html.platform-windows #view-home .filters-chips>.chip .rl-tx{padding-inline-end:12px;opacity:0;transition:opacity .2s .05s}' +
     'html.platform-windows #view-home .filters-chips>.chip:hover .rl-tx,html.platform-windows #view-home .filters-chips>.chip:focus-visible .rl-tx{opacity:1}' +
+    'html.platform-windows #module-nav{display:none!important}' +
+    'html.platform-windows #jobs-win-switch.jw-on{display:inline-flex!important}' +
     'html.platform-windows #due-alerts{max-width:1120px;width:100%;margin-left:auto;margin-right:auto;box-sizing:border-box;padding-left:14px;padding-right:14px}' +
     'html.platform-windows #filters.vs-float{position:relative;padding-top:0!important}' +
     'html.platform-windows #filters.vs-float .view-switch{position:absolute;top:-42px;right:14px;margin:0;z-index:3}' +
@@ -13681,6 +13684,23 @@ function waCredsOffer(o) {
     } catch (e) {}
   }
   var _ru2 = renderUsers; renderUsers = function () { var r = _ru2.apply(this, arguments); tidyCards(); return r; };
+})();
+
+/* ===== v2.04: Windows — "Job Orders" button lives in the header next to the language switch (same size) ===== */
+(function () {
+  function sync() {
+    try {
+      var w = document.getElementById('jobs-win-switch'), n = document.getElementById('module-nav'), t = document.getElementById('mod-tab-orders'), b = document.getElementById('btn-jobs-win');
+      if (!w || !n) return;
+      w.classList.toggle('jw-on', !n.classList.contains('hidden'));
+      if (b && t) b.classList.toggle('active', t.classList.contains('active'));
+    } catch (e) {}
+  }
+  try {
+    var mo = new MutationObserver(sync);
+    ['module-nav', 'mod-tab-orders'].forEach(function (id) { var e = document.getElementById(id); if (e) mo.observe(e, { attributes: true, attributeFilter: ['class'] }); });
+  } catch (e) {}
+  setInterval(sync, 1500); sync();
 })();
 </script>
 </body>
