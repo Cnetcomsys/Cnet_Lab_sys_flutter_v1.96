@@ -12564,7 +12564,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.10';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.12';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13402,7 +13402,7 @@ async function devCloudTick() {
     var m = r.meta || {};
     if (!coRawGet(DEV_CFG_KEY) && m.cfg && Object.keys(m.cfg).length) coRawSet(DEV_CFG_KEY, JSON.stringify(m.cfg));
     if (!coRawGet(DEV_PROF_KEY) && m.prof && Object.keys(m.prof).length) coRawSet(DEV_PROF_KEY, JSON.stringify(m.prof));
-    if (!bcAll().length && Array.isArray(m.bc) && m.bc.length) bcSave(m.bc);
+    if (coRawGet(BC_KEY) === null && Array.isArray(m.bc) && m.bc.length) bcSave(m.bc);
     var items = [], codes = reg.map(function (c) { return c.code; }).filter(Boolean);
     reg.forEach(function (c) { if (c.code && c.sub && devRegHash(c) !== c.subPushed) items.push({ code: c.code, name: c.name, info: devInfoOf(c), price: c.price || null, sub: c.sub, created_at: c.createdAt }); });
     var deleted = known ? known.filter(function (k) { return codes.indexOf(k) < 0; }) : [];
@@ -13761,7 +13761,7 @@ var USUB = null;
     '@media (min-width:700px){html.platform-windows #users-body.page-body.usub{grid-template-columns:minmax(0,1fr)!important}}';
   document.head.appendChild(st);
   function secOf(body, emoji) { return [].slice.call(body.querySelectorAll(':scope>.section')).find(function (x) { var t = x.querySelector('.section-title'); return t && t.textContent.trim().indexOf(emoji) === 0; }); }
-  function cnt(role) { var a = users.filter(function (u) { return u.role === role; }); return { n: a.length, p: a.filter(function (u) { return !u.approved; }).length }; }
+  function cnt(role) { var a = users.filter(function (u) { return u.role === role; }), needs = role === 'tech' || role === 'doctor'; return { n: a.length, p: a.filter(function (u) { return needs && !u.approved; }).length }; }
   function summary(kind, icon, title, c) {
     var ar = lang === 'ar', d = document.createElement('div'); d.className = 'section usum'; d.setAttribute('data-usum', kind);
     d.innerHTML = '<div><div class="us-t">' + icon + ' ' + title + '</div><div class="us-s">' + c.n + (ar ? ' مسجل' : ' registered') + (c.p ? ' · <span class="us-p">' + c.p + (ar ? ' بانتظار الموافقة' : ' waiting for approval') + '</span>' : '') + '</div></div><button class="btn btn-primary btn-sm" style="white-space:nowrap">' + (ar ? 'فتح القائمة ›' : 'Open list ›') + '</button>';
@@ -13855,7 +13855,7 @@ var USUB = null;
   var KINDS = [['super', '👑', 'Super Admin', 'سوبر أدمن'], ['admin', '🛡️', 'Admins', 'المدراء'], ['acct', '💰', 'Accountants', 'المحاسبون'], ['tech', '🔧', 'Technicians', 'الفنيون'], ['doc', '🩺', 'Doctors', 'الأطباء']];
   var ROLE = { super: 'superadmin', admin: 'admin', acct: 'accountant', tech: 'tech', doc: 'doctor' };
   function secOf(body, emoji) { return [].slice.call(body.querySelectorAll(':scope>.section')).find(function (x) { var t = x.querySelector('.section-title'); return t && t.textContent.trim().indexOf(emoji) === 0; }); }
-  function cnt(k) { if (k === 'super') return { n: 1, p: 0 }; var a = users.filter(function (u) { return u.role === ROLE[k]; }); return { n: a.length, p: a.filter(function (u) { return !u.approved; }).length }; }
+  function cnt(k) { if (k === 'super') return { n: 1, p: 0 }; var a = users.filter(function (u) { return u.role === ROLE[k]; }); return { n: a.length, p: a.filter(function (u) { return (k === 'tech' || k === 'doc') && !u.approved; }).length }; }
   function tableize(sec) {
     var cards = [].slice.call(sec.querySelectorAll('.user-card')); if (!cards.length || sec.querySelector('.utable')) return;
     var ar = lang === 'ar', t = document.createElement('div'); t.className = 'utable';
@@ -13882,14 +13882,14 @@ var USUB = null;
       var secs = {}; KINDS.forEach(function (k) { secs[k[0]] = secOf(body, k[1]); });
       if (!USUB) {
         KINDS.forEach(function (k) {
-          var sec = secs[k[0]]; if (!sec) return; sec.style.display = 'none';
+          var sec = secs[k[0]]; if (!sec) return; sec.classList.add('usub-hide'); sec.classList.remove('usub-show');
           var c = cnt(k[0]), d = document.createElement('div'); d.className = 'section usum'; d.setAttribute('data-usum', k[0]);
           d.innerHTML = '<div><div class="us-t">' + k[1] + ' ' + (ar ? k[3] : k[2]) + '</div><div class="us-s">' + c.n + (ar ? ' مسجل' : ' registered') + (c.p ? ' · <span class="us-p">' + c.p + (ar ? ' بانتظار الموافقة' : ' waiting for approval') + '</span>' : '') + '</div></div><button class="btn btn-primary btn-sm" style="white-space:nowrap">' + (ar ? 'فتح ›' : 'Open ›') + '</button>';
           d.querySelector('button').onclick = function () { USUB = k[0]; renderUsers(); };
           sec.parentNode.insertBefore(d, sec);
         });
       } else {
-        [].slice.call(body.querySelectorAll(':scope>.section')).forEach(function (x) { x.style.display = (x === secs[USUB]) ? '' : 'none'; });
+        [].slice.call(body.querySelectorAll(':scope>.section')).forEach(function (x) { x.style.display = ''; x.classList.remove('usub-hide'); x.classList.toggle('usub-show', x === secs[USUB]); });
         var sec = secs[USUB]; if (sec) { sec.style.gridColumn = '1/-1'; tableize(sec); }
         var bar = document.createElement('div'); bar.className = 'usub-bar';
         bar.innerHTML = '<button class="btn btn-outline btn-sm">← ' + (ar ? 'إدارة المستخدمين' : 'User Management') + '</button><input type="search" placeholder="' + (ar ? 'بحث…' : 'Search name / username / phone…') + '"/>';
@@ -13954,12 +13954,128 @@ var USUB = null;
   var st = document.createElement('style'); st.id = 'v210-style';
   st.textContent = '@media (min-width:700px){' +
     'html.platform-windows #users-body.page-body:not(.usub)>.section:not(.usum):not(:has(*)){display:none!important}' +
+    'html.platform-windows #users-body>.section.usub-hide{display:none!important}' +
+    'html.platform-windows #users-body.usub>.section:not(.usub-show){display:none!important}' +
     'html.platform-windows #users-body.page-body:not(.usub)>.section[style*="display: none"],html.platform-windows #users-body.page-body:not(.usub)>.section.hidden{display:none!important}' +
     'html.platform-windows #users-body.page-body:not(.usub):not(:has(#my-name)){grid-auto-rows:auto;row-gap:16px!important;column-gap:16px!important;align-items:stretch}' +
     'html.platform-windows #users-body .section.usum{min-height:92px;margin:0!important;padding:16px 20px!important;box-sizing:border-box;height:100%}' +
     'html.platform-windows #users-body .section.usum .btn{min-width:96px;height:36px}' +
     '}';
   document.head.appendChild(st);
+})();
+
+/* ===== v2.11: broadcast messages reach logged-in users immediately; deleted messages stay deleted ===== */
+(function () {
+  window.bcShowIfIdle = function () {
+    try {
+      if (window.__DEV || typeof currentUser === 'undefined' || !currentUser) return;
+      if (document.getElementById('bc-ok') || document.getElementById('sub-lock') || document.getElementById('gone-ok')) return;
+      if (document.getElementById('auth-login') && !document.getElementById('auth-login').classList.contains('hidden') && document.getElementById('auth-login').offsetParent) return;
+      bcShow();
+    } catch (e) { console.error(e); }
+  };
+  var _ca = cApplyReg;
+  cApplyReg = function (r) { var x = _ca.apply(this, arguments); setTimeout(window.bcShowIfIdle, 400); return x; };
+  setInterval(window.bcShowIfIdle, 15000);
+  var _bs = devBcSend; devBcSend = function () { var x = _bs.apply(this, arguments); setTimeout(devCloudTick, 200); return x; };
+  var _bd = devBcDel; devBcDel = function (id) { askConfirm('Delete this broadcast message?', function () { bcSave(bcAll().filter(function (m) { return m.id !== id; })); devRender(); setTimeout(devCloudTick, 200); }); };
+})();
+
+/* ===== v2.12: two login modes — Company Login (Super Admin / Admin / Accountant) and Tech or Doctor Login (company code + username + password) ===== */
+(function () {
+  var LOGIN_MODE = 'co', TD = ['tech', 'doctor'];
+  var ar = function () { return typeof lang !== 'undefined' && lang === 'ar'; };
+  var L = function (e, a) { return ar() ? a : e; };
+  var st = document.createElement('style'); st.id = 'v212-style';
+  st.textContent = '.lm-tabs{display:flex;gap:6px;margin:0 0 12px}.lm-tabs button{flex:1;padding:6px 4px;font-size:11.5px;white-space:nowrap;font-weight:700;line-height:1.2;border-radius:14px;border:1px solid #cfd6ea;background:rgba(255,255,255,.7);color:#1f3a6e;cursor:pointer;font-family:inherit}.lm-tabs button.on{background:#1f3a6e;color:#fff;border-color:#1f3a6e}#lm-code-wrap.hidden{display:none}';
+  document.head.appendChild(st);
+  function build() {
+    var box = document.getElementById('auth-login'); if (!box || document.getElementById('lm-tabs')) return;
+    var first = box.querySelector('.form-group');
+    var tabs = document.createElement('div'); tabs.id = 'lm-tabs'; tabs.className = 'lm-tabs';
+    tabs.innerHTML = '<button type="button" id="lm-co"></button><button type="button" id="lm-td"></button>';
+    box.insertBefore(tabs, box.querySelector('#login-error').nextSibling);
+    var cw = document.createElement('div'); cw.id = 'lm-code-wrap'; cw.className = 'form-group hidden';
+    cw.innerHTML = '<label id="lm-code-lbl"></label><input type="text" id="login-code" inputmode="numeric" maxlength="8" autocomplete="off"/>';
+    box.insertBefore(cw, first);
+    tabs.querySelector('#lm-co').onclick = function () { setLoginMode('co'); };
+    tabs.querySelector('#lm-td').onclick = function () { setLoginMode('td'); };
+    labels();
+  }
+  function labels() {
+    var a = document.getElementById('lm-co'); if (!a) return;
+    a.textContent = L('Company Login', 'دخول الشركة');
+    document.getElementById('lm-td').textContent = L('Tech or Doctor Login', 'دخول فني أو طبيب');
+    document.getElementById('lm-code-lbl').textContent = L('Company code', 'رمز الشركة') + ' *';
+    document.getElementById('login-code').placeholder = L('8-digit company code', 'رمز الشركة (8 أرقام)');
+  }
+  window.setLoginMode = function (m) {
+    build(); LOGIN_MODE = m === 'td' ? 'td' : 'co';
+    document.getElementById('lm-co').classList.toggle('on', LOGIN_MODE === 'co');
+    document.getElementById('lm-td').classList.toggle('on', LOGIN_MODE === 'td');
+    document.getElementById('lm-code-wrap').classList.toggle('hidden', LOGIN_MODE !== 'td');
+    var er = document.getElementById('login-error'); if (er) er.classList.add('hidden');
+    labels();
+  };
+  window.getLoginMode = function () { return LOGIN_MODE; };
+  function err(msg) { var er = document.getElementById('login-error'); if (!er) return; er.textContent = msg; er.classList.remove('hidden'); }
+  var invalidTd = function () { return L('Invalid company code, username or password', 'رمز الشركة أو اسم المستخدم أو كلمة المرور غير صحيحة'); };
+  var blockedCo = function () { return L('Technicians and doctors must log in with "Tech or Doctor Login" using the company code.', 'يجب على الفنيين والأطباء الدخول من "دخول فني أو طبيب" باستخدام رمز الشركة.'); };
+  var notTd = function () { return L('This is not a technician or doctor account. Use "Company Login".', 'هذا ليس حساب فني أو طبيب. استخدم "دخول الشركة".'); };
+  function usersOf(cid) { return cid === ACTIVE_CO ? users : (coRawArr(cid, STORAGE_USERS) || []); }
+  var _prev = doLogin;
+  function internalLogin(u, p) {
+    document.getElementById('login-user').value = u; document.getElementById('login-pass').value = p;
+    window.__authInternal = true; try { _prev(); } finally { window.__authInternal = false; }
+  }
+  async function tdLogin(code, u, p) {
+    if (!/^[0-9]{8}$/.test(code)) return err(L('Enter the 8-digit company code', 'أدخل رمز الشركة المكوّن من 8 أرقام'));
+    var tg = coFindByCode(code), f = null;
+    if (tg !== null) f = usersOf(tg).find(function (x) { return String(x.username).toLowerCase() === u.toLowerCase() && x.password === p; }) || null;
+    if (f) {
+      if (TD.indexOf(f.role) < 0) return err(notTd());
+      var ix = coIndex(); ix[u.toLowerCase()] = tg; coRawSet(CO_IDX_KEY, JSON.stringify(ix));
+      return internalLogin(f.username, p);
+    }
+    // not found on this device (or password changed elsewhere): ask the cloud with THIS company code
+    var er = document.getElementById('login-error'); er.textContent = '☁ ' + L('Connecting…', 'جارٍ الاتصال…'); er.classList.remove('hidden');
+    var r; try { r = await cloudJoin(code, u, p); } catch (e) { r = { ok: false, error: 'network' }; }
+    if (!r || !r.ok) return err(r && (r.error === 'bad_auth' || r.error === 'no_lab') ? invalidTd() : (r && r.error && r.error !== 'network' ? cloudErrText(r.error) : (tg === null ? invalidTd() : invalidTd())));
+    if (TD.indexOf(r.role) < 0) return err(notTd());
+    er.classList.add('hidden');
+    var ix2 = coIndex(); ix2[u.toLowerCase()] = coFindByCode(code); coRawSet(CO_IDX_KEY, JSON.stringify(ix2));
+    window.__cloudJoining = true; try { internalLogin(u, p); } finally { window.__cloudJoining = false; }
+  }
+  doLogin = function () {
+    if (window.__COBOOT || window.__cloudJoining || window.__authInternal) return _prev.apply(this, arguments);
+    var u = (document.getElementById('login-user').value || '').trim(), p = document.getElementById('login-pass').value || '';
+    if (LOGIN_MODE === 'td') {
+      document.getElementById('login-error').classList.add('hidden');
+      var code = (document.getElementById('login-code').value || '').trim();
+      if (!code || !u || !p) return err(t('allRequired'));
+      return tdLogin(code, u, p);
+    }
+    // Company Login: technicians / doctors are refused
+    if (u && p && typeof DEV_USER !== 'undefined' && u.toLowerCase() !== DEV_USER) {
+      try {
+        var tg = coIndex()[u.toLowerCase()];
+        if (tg !== undefined) {
+          var m = usersOf(tg).find(function (x) { return String(x.username).toLowerCase() === u.toLowerCase() && x.password === p; });
+          if (m && TD.indexOf(m.role) >= 0) return err(blockedCo());
+        }
+      } catch (e) { console.error(e); }
+    }
+    return _prev.apply(this, arguments);
+  };
+  var _cfl = cloudFallbackLogin;
+  cloudFallbackLogin = async function (u, p) {
+    if (LOGIN_MODE === 'co' && !window.__authInternal) {
+      try { var l = await cloudRpc('lab_locate', { p_user: u, p_pass: p }); if (l && l.ok && TD.indexOf(l.role) >= 0) return err(blockedCo()); } catch (e) {}
+    }
+    return _cfl.apply(this, arguments);
+  };
+  var _ai = applyStaticI18n; applyStaticI18n = function () { var r = _ai.apply(this, arguments); try { build(); labels(); } catch (e) {} return r; };
+  build();
 })();
 </script>
 </body>
