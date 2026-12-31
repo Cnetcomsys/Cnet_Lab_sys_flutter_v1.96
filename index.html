@@ -12564,7 +12564,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.08';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.09';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13928,6 +13928,23 @@ var USUB = null;
   var _sa = setApplianceType;
   setApplianceType = function () {
     if (isDoctor() && editingId && formMode === 'detail') { var o = orders.find(function (x) { return x.id === editingId; }); if (!docCanEdit(o)) { toast(joL('Doctors cannot edit job orders', 'لا يمكن للطبيب تعديل أوامر العمل')); return; } }
+    return _sa.apply(this, arguments);
+  };
+})();
+
+/* ===== v2.09: appliance category (Fixed / Removable / Ortho) is chosen only when the order is created; locked afterwards ===== */
+(function () {
+  var _sa = setApplianceType;
+  setApplianceType = function (c) {
+    var existing = !!editingId;
+    if (existing && (formState.applianceType || 'fixed') !== c) {
+      var ar = lang === 'ar';
+      try {
+        var ov = coModal('<div style="font-size:30px;text-align:center">🔒</div><div style="font-weight:800;font-size:15px;text-align:center;margin:4px 0">' + (ar ? 'لا يمكن تغيير النوع' : 'Cannot change category') + '</div><div style="font-size:13px;text-align:center;color:#555;margin-bottom:14px">' + (ar ? 'لا يمكن تغيير نوع أمر العمل (تركيبات ثابتة / أجهزة متحركة / أعمال التقويم) بعد إنشائه. يمكنك تعديل أي شيء آخر.' : 'FIXED / REMOVABLE / ORTHO cannot be changed after the job order is created. You can still edit everything else.') + '</div><button class="btn btn-primary" style="width:100%" id="cl-ok">OK</button>');
+        ov.querySelector('#cl-ok').onclick = function () { ov.remove(); };
+      } catch (e) { toast(ar ? 'لا يمكن تغيير النوع بعد الإنشاء' : 'Cannot change category after the job order is created'); }
+      return;
+    }
     return _sa.apply(this, arguments);
   };
 })();
