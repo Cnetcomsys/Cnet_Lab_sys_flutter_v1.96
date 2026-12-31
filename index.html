@@ -12562,7 +12562,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.06';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.07';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13784,6 +13784,115 @@ var USUB = null;
   }
   var _r = renderUsers; renderUsers = function () { var r = _r.apply(this, arguments); split(); return r; };
   ['openUsers', 'openMyAccount', 'goHome'].forEach(function (n) { var f = window[n]; if (typeof f !== 'function') return; window[n] = function () { if (n !== 'openUsers' || !document.getElementById('view-users') || document.getElementById('view-users').classList.contains('hidden')) USUB = null; return f.apply(this, arguments); }; });
+})();
+
+/* ===== v2.07 (Windows): navy sidebar that slides open on hover (Job Orders + job order details) and User Management as separate table pages ===== */
+(function () {
+  var st = document.createElement('style'); st.id = 'v207-style';
+  st.textContent =
+    '@media (min-width:700px){' +
+    /* sidebar panel: home chips */
+    'html.platform-windows #view-home .filters-chips{top:var(--hdrb,82px)!important;bottom:0!important;left:0!important;width:54px!important;padding:10px 0!important;gap:2px!important;background:linear-gradient(180deg,#24427a,#14284d)!important;border-radius:0 18px 0 0;box-shadow:3px 0 16px rgba(20,40,77,.3);transition:width .28s cubic-bezier(.2,.8,.2,1);overflow-x:hidden;overflow-y:auto;z-index:70}' +
+    'html.platform-windows #view-home .filters-chips:hover{width:250px!important}' +
+    'html.platform-windows #view-home .filters-chips>.chip{width:100%!important;height:38px!important;border-radius:0!important;background:transparent!important;border:0!important;box-shadow:none!important;color:#e8eefc!important;font-weight:600}' +
+    'html.platform-windows #view-home .filters-chips>.chip:hover{background:rgba(255,255,255,.15)!important;width:100%!important}' +
+    'html.platform-windows #view-home .filters-chips>.chip.active{background:rgba(255,255,255,.24)!important;box-shadow:inset 4px 0 0 #ffc857!important;color:#fff!important}' +
+    'html.platform-windows #view-home .filters-chips .rl-tx{opacity:0}' +
+    'html.platform-windows #view-home .filters-chips:hover .rl-tx{opacity:1}' +
+    /* sidebar panel: job order details actions */
+    'html.platform-windows #detail-bar.save-bar{position:fixed!important;left:0!important;right:auto!important;top:var(--hdrb,82px)!important;bottom:0!important;height:auto!important;width:54px;padding:10px 0!important;margin:0!important;display:flex;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:2px;background:linear-gradient(180deg,#24427a,#14284d)!important;border:0!important;border-radius:0 18px 0 0;box-shadow:3px 0 16px rgba(20,40,77,.3)!important;backdrop-filter:none!important;overflow-x:hidden;overflow-y:auto;transition:width .28s cubic-bezier(.2,.8,.2,1);z-index:70}' +
+    'html.platform-windows #detail-bar.save-bar:hover{width:230px}' +
+    'html.platform-windows #detail-bar.save-bar .btn{display:flex!important;align-items:center;justify-content:flex-start;width:100%!important;flex:none!important;height:42px;min-height:42px;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:#e8eefc!important;font-size:13px;white-space:nowrap;overflow:hidden}' +
+    'html.platform-windows #detail-bar.save-bar .btn:hover{background:rgba(255,255,255,.16)!important}' +
+    'html.platform-windows #detail-bar.save-bar .btn.btn-teal{box-shadow:inset 4px 0 0 #2ec4b6!important}' +
+    'html.platform-windows #detail-bar.save-bar .btn.btn-danger{box-shadow:inset 4px 0 0 #ef5350!important;margin-top:auto!important}' +
+    'html.platform-windows #detail-bar.save-bar .rl-ic{flex:none;width:54px;text-align:center;font-size:17px}' +
+    'html.platform-windows #detail-bar.save-bar .rl-tx{opacity:0;transition:opacity .2s .05s;padding-inline-end:12px}' +
+    'html.platform-windows #detail-bar.save-bar:hover .rl-tx{opacity:1}' +
+    'html.platform-windows #detail-body{padding-left:62px;box-sizing:border-box}' +
+    /* user management: table pages */
+    'html.platform-windows .usum-grid{display:contents}' +
+    'html.platform-windows .utable{display:flex;flex-direction:column;background:#fff;border:1px solid #e3e8f2;border-radius:12px;overflow:hidden;margin-top:12px}' +
+    'html.platform-windows .ut-h,html.platform-windows .utable .user-card{display:flex;align-items:center;gap:14px;padding:8px 14px}' +
+    'html.platform-windows .ut-h{background:#f4f6fb;font-size:11px;font-weight:700;color:#5a6785;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #e3e8f2}' +
+    'html.platform-windows .utable .user-card{border-radius:0!important;box-shadow:none!important;border:0!important;border-bottom:1px solid #eef1f7!important;margin:0!important;background:#fff!important}' +
+    'html.platform-windows .utable .user-card:hover{background:#f8faff!important}' +
+    'html.platform-windows .ut-cols{flex:1;min-width:0;display:grid;grid-template-columns:minmax(80px,1fr) minmax(100px,1.2fr) minmax(110px,1.1fr) minmax(70px,.8fr);column-gap:14px;align-items:center}' +
+    'html.platform-windows .utable .user-card .ut-cols>*{margin:0!important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    'html.platform-windows .utable .user-card .ut-cols input{max-width:130px;padding:4px 8px;font-size:12px}' +
+    'html.platform-windows .utable .ucard-acts{flex-direction:row!important;width:394px!important;justify-content:flex-end;gap:6px!important;margin-inline-start:0!important;flex:none}' +
+    'html.platform-windows #users-body.usub.page-body{max-width:1060px!important}' +
+    'html.platform-windows .utable .ucard-acts .btn{width:94px!important;height:32px;min-height:32px;font-size:11px;gap:3px;padding:0 2px!important}' +
+    'html.platform-windows .ut-h .ut-ac{width:394px;flex:none;text-align:right}' +
+    'html.platform-windows .ut-sp{width:40px;height:40px;flex:none}' +
+    '}';
+  document.head.appendChild(st);
+  function isWin() { return document.documentElement.classList.contains('platform-windows') && window.innerWidth >= 700; }
+  function hdr() { try { var h = document.querySelector('.app-header'); if (h) document.documentElement.style.setProperty('--hdrb', Math.round(h.getBoundingClientRect().bottom) + 'px'); } catch (e) {} }
+  window.addEventListener('resize', hdr); setInterval(hdr, 1500); setTimeout(hdr, 300);
+  /* detail bar: icon + label */
+  var DL = { '💬': 'PDF / WhatsApp', '🖨': 'Print A4', '🧾': 'AED invoice', '📷': 'Photo + Note', '✏️': 'Full Edit', '🗑': 'Delete' };
+  function wrapDetail() {
+    try {
+      var bar = document.getElementById('detail-bar'); if (!bar || !isWin()) return;
+      bar.querySelectorAll('.btn').forEach(function (b) {
+        if (b.querySelector('.rl-ic')) return;
+        var txt = (b.textContent || '').trim(), m = txt.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u), ic = m ? m[1] : '•', lb = m && m[2] ? m[2] : (DL[ic] || txt);
+        b.title = lb; b.innerHTML = '<span class="rl-ic">' + ic + '</span><span class="rl-tx">' + esc(lb) + '</span>';
+      });
+    } catch (e) {}
+  }
+  try { var d = document.getElementById('detail-bar'); if (d) new MutationObserver(wrapDetail).observe(d, { childList: true }); } catch (e) {}
+  setInterval(wrapDetail, 1000);
+  /* user management: every role on its own page (Windows) */
+  var KINDS = [['super', '👑', 'Super Admin', 'سوبر أدمن'], ['admin', '🛡️', 'Admins', 'المدراء'], ['acct', '💰', 'Accountants', 'المحاسبون'], ['tech', '🔧', 'Technicians', 'الفنيون'], ['doc', '🩺', 'Doctors', 'الأطباء']];
+  var ROLE = { super: 'superadmin', admin: 'admin', acct: 'accountant', tech: 'tech', doc: 'doctor' };
+  function secOf(body, emoji) { return [].slice.call(body.querySelectorAll(':scope>.section')).find(function (x) { var t = x.querySelector('.section-title'); return t && t.textContent.trim().indexOf(emoji) === 0; }); }
+  function cnt(k) { if (k === 'super') return { n: 1, p: 0 }; var a = users.filter(function (u) { return u.role === ROLE[k]; }); return { n: a.length, p: a.filter(function (u) { return !u.approved; }).length }; }
+  function tableize(sec) {
+    var cards = [].slice.call(sec.querySelectorAll('.user-card')); if (!cards.length || sec.querySelector('.utable')) return;
+    var ar = lang === 'ar', t = document.createElement('div'); t.className = 'utable';
+    t.innerHTML = '<div class="ut-h"><span class="ut-sp"></span><div class="ut-cols"><span>' + (ar ? 'المستخدم' : 'User') + '</span><span>' + (ar ? 'الاسم / الدور' : 'Name / Role') + '</span><span>' + (ar ? 'الاتصال' : 'Contact') + '</span><span>' + (ar ? 'الصلاحية / الربط' : 'Permission / Link') + '</span></div><span class="ut-ac">' + (ar ? 'إجراءات' : 'Actions') + '</span></div>';
+    cards.forEach(function (c) {
+      var info = [].slice.call(c.children).find(function (x) { return x.querySelector && x.querySelector('.uname'); });
+      if (info && !info.classList.contains('ut-cols')) {
+        info.classList.add('ut-cols');
+        var kids = [].slice.call(info.children);
+        while (kids.length < 4) { var sp = document.createElement('div'); info.appendChild(sp); kids.push(sp); }
+      }
+      if (!c.querySelector('.ph-av')) { var sp2 = document.createElement('span'); sp2.className = 'ut-sp'; c.insertBefore(sp2, c.firstChild); }
+      t.appendChild(c);
+    });
+    sec.appendChild(t);
+  }
+  function winSplit() {
+    try {
+      if (!isWin()) return;
+      var body = document.getElementById('users-body'); if (!body || body.querySelector('#my-name')) return;
+      var ar = lang === 'ar';
+      body.querySelectorAll(':scope>.usum,:scope>.usub-bar').forEach(function (e) { e.remove(); });
+      body.classList.toggle('usub', !!USUB);
+      var secs = {}; KINDS.forEach(function (k) { secs[k[0]] = secOf(body, k[1]); });
+      if (!USUB) {
+        KINDS.forEach(function (k) {
+          var sec = secs[k[0]]; if (!sec) return; sec.style.display = 'none';
+          var c = cnt(k[0]), d = document.createElement('div'); d.className = 'section usum'; d.setAttribute('data-usum', k[0]);
+          d.innerHTML = '<div><div class="us-t">' + k[1] + ' ' + (ar ? k[3] : k[2]) + '</div><div class="us-s">' + c.n + (ar ? ' مسجل' : ' registered') + (c.p ? ' · <span class="us-p">' + c.p + (ar ? ' بانتظار الموافقة' : ' waiting for approval') + '</span>' : '') + '</div></div><button class="btn btn-primary btn-sm" style="white-space:nowrap">' + (ar ? 'فتح ›' : 'Open ›') + '</button>';
+          d.querySelector('button').onclick = function () { USUB = k[0]; renderUsers(); };
+          sec.parentNode.insertBefore(d, sec);
+        });
+      } else {
+        [].slice.call(body.querySelectorAll(':scope>.section')).forEach(function (x) { x.style.display = (x === secs[USUB]) ? '' : 'none'; });
+        var sec = secs[USUB]; if (sec) { sec.style.gridColumn = '1/-1'; tableize(sec); }
+        var bar = document.createElement('div'); bar.className = 'usub-bar';
+        bar.innerHTML = '<button class="btn btn-outline btn-sm">← ' + (ar ? 'إدارة المستخدمين' : 'User Management') + '</button><input type="search" placeholder="' + (ar ? 'بحث…' : 'Search name / username / phone…') + '"/>';
+        bar.querySelector('button').onclick = function () { USUB = null; renderUsers(); };
+        bar.querySelector('input').oninput = function () { var q = this.value.trim().toLowerCase(); body.querySelectorAll('.user-card').forEach(function (c) { c.style.display = !q || (c.textContent || '').toLowerCase().indexOf(q) >= 0 ? '' : 'none'; }); };
+        body.insertBefore(bar, body.firstChild);
+      }
+    } catch (e) { console.error(e); }
+  }
+  var _r = renderUsers; renderUsers = function () { var r = _r.apply(this, arguments); winSplit(); return r; };
 })();
 </script>
 </body>
