@@ -12564,7 +12564,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.09';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.10';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13947,6 +13947,19 @@ var USUB = null;
     }
     return _sa.apply(this, arguments);
   };
+})();
+
+/* ===== v2.10 (Windows): tidy User Management summary cards ===== */
+(function () {
+  var st = document.createElement('style'); st.id = 'v210-style';
+  st.textContent = '@media (min-width:700px){' +
+    'html.platform-windows #users-body.page-body:not(.usub)>.section:not(.usum):not(:has(*)){display:none!important}' +
+    'html.platform-windows #users-body.page-body:not(.usub)>.section[style*="display: none"],html.platform-windows #users-body.page-body:not(.usub)>.section.hidden{display:none!important}' +
+    'html.platform-windows #users-body.page-body:not(.usub):not(:has(#my-name)){grid-auto-rows:auto;row-gap:16px!important;column-gap:16px!important;align-items:stretch}' +
+    'html.platform-windows #users-body .section.usum{min-height:92px;margin:0!important;padding:16px 20px!important;box-sizing:border-box;height:100%}' +
+    'html.platform-windows #users-body .section.usum .btn{min-width:96px;height:36px}' +
+    '}';
+  document.head.appendChild(st);
 })();
 </script>
 </body>
