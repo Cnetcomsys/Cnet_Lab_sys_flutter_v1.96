@@ -12562,7 +12562,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.04';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.06';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13176,6 +13176,7 @@ async function cloudSync() {
       if (!r || !r.ok) break;
       all = all.concat(r.items || []); lastNow = r.now;
     }
+    if (r && r.error === 'lab_deleted') { cloudLabDeleted(); return; }
     if (!r || !r.ok) { cfg.err = (r && r.error) || 'network'; cloudSaveCfg(cfg); return; }
     cfg.err = '';
     var changed = cApply(all, ACTIVE_CO, d.pushed, cfg, CLOUD_CRED.user);
@@ -13338,7 +13339,7 @@ function cApplyReg(r) {
     if (c && r.reg && r.reg.sub && Number(r.reg.sub_ts) > (Number(c.subTs) || 0)) {
       c.sub = r.reg.sub; c.acct = r.reg.sub.acct !== false; if (r.reg.price) c.price = r.reg.price; else delete c.price; c.subTs = r.reg.sub_ts; ch = true;
     }
-    if (ch) { regSave(reg); subGate(); }
+    if (ch) { regSave(reg); subGate(); try { acctApply(); } catch (e) {} }
     var m = r.meta;
     if (m && Number(m.ts) > (Number(coRawGet('danty_dev_metats_v1')) || 0)) {
       if (m.cfg && Object.keys(m.cfg).length) coRawSet(DEV_CFG_KEY, JSON.stringify(m.cfg));
@@ -13357,7 +13358,7 @@ function devInfoOf(c) { var a = subCfgOf(c.id) || {}; return { labName: a.labNam
 function cloudRegUpsert() {
   if (!ACTIVE_CO || window.__DEV) return Promise.resolve();
   var c = subCompany(ACTIVE_CO); if (!c || !c.code || c.joined) return Promise.resolve();
-  return cloudRpc('reg_upsert', { p_code: c.code, p_name: c.name || '', p_info: devInfoOf(c), p_trial_start: (c.sub && c.sub.trialStart) || null });
+  return cloudRpc('reg_upsert', { p_code: c.code, p_name: c.name || '', p_info: devInfoOf(c), p_trial_start: (c.sub && c.sub.trialStart) || null }).then(function (x) { if (x && x.error === 'lab_deleted') cloudLabDeleted(); return x; });
 }
 var DEV_CRED = null, devCloudBusy = false;
 function devRegHash(c) { return cHash(JSON.stringify([c.sub || null, c.price || null, c.name || ''])); }
@@ -13378,6 +13379,7 @@ async function devCloudTick() {
     try { known = JSON.parse(coRawGet('danty_dev_known_v1') || 'null'); } catch (e) {}
     (r.regs || []).forEach(function (rr) {
       var c = reg.find(function (x) { return x.code === rr.code; });
+      if (!c && (r.deleted || []).indexOf(rr.code) >= 0) return;
       if (!c) {
         if (known && known.indexOf(rr.code) >= 0) return;
         c = { id: uid(), name: rr.name || 'Laboratory', code: rr.code, createdAt: rr.created_at, sub: rr.sub, acct: (rr.sub || {}).acct !== false, remote: true, subTs: rr.sub_ts };
@@ -13388,6 +13390,7 @@ async function devCloudTick() {
         c.sub = rr.sub; c.acct = (rr.sub || {}).acct !== false; if (rr.price) c.price = rr.price; else delete c.price; c.subTs = rr.sub_ts; c.subPushed = devRegHash(c); changed = true;
       }
     });
+    (r.deleted || []).forEach(function (code) { var c = reg.find(function (x) { return x.code === code; }); if (c) { coWipeLocal(c.id, reg); reg.splice(reg.indexOf(c), 1); changed = true; } });
     var m = r.meta || {};
     if (!coRawGet(DEV_CFG_KEY) && m.cfg && Object.keys(m.cfg).length) coRawSet(DEV_CFG_KEY, JSON.stringify(m.cfg));
     if (!coRawGet(DEV_PROF_KEY) && m.prof && Object.keys(m.prof).length) coRawSet(DEV_PROF_KEY, JSON.stringify(m.prof));
@@ -13632,11 +13635,21 @@ function waCredsOffer(o) {
     'html.platform-windows #view-home .filters-chips>.chip .rl-ic{flex:none;width:42px;text-align:center;font-size:15px}' +
     'html.platform-windows #view-home .filters-chips>.chip .rl-tx{padding-inline-end:12px;opacity:0;transition:opacity .2s .05s}' +
     'html.platform-windows #view-home .filters-chips>.chip:hover .rl-tx,html.platform-windows #view-home .filters-chips>.chip:focus-visible .rl-tx{opacity:1}' +
+    'html.platform-windows #view-home{zoom:1.17}' +
+    'html.platform-windows #view-home .filters-chips{zoom:.8547;top:92px}' +
+    'html.platform-windows #view-home .fab{zoom:.8547}' +
+    'html.platform-windows #view-home .stats-row,html.platform-windows #view-home .filters-toolbar,html.platform-windows #due-alerts,html.platform-windows .order-list{max-width:1000px}' +
+    'html.platform-windows #users-body.page-body{zoom:1.17;max-width:1000px;width:100%;margin:0 auto;box-sizing:border-box;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}' +
+    'html.platform-windows #users-body.page-body>.section{margin:0!important;min-width:0}' +
+    'html.platform-windows #users-body.page-body>.section:first-child{grid-column:1/-1}' +
+    'html.platform-windows #users-body.page-body:has(#my-name){grid-template-columns:minmax(0,1fr);max-width:640px}' +
+    'html.platform-windows #acct-body.page-body{zoom:1.17;max-width:1000px}' +
+    'html.platform-windows #acct-subtabs{zoom:1.1}' +
     'html.platform-windows #module-nav{display:none!important}' +
     'html.platform-windows #jobs-win-switch.jw-on{display:inline-flex!important}' +
     'html.platform-windows #due-alerts{max-width:1120px;width:100%;margin-left:auto;margin-right:auto;box-sizing:border-box;padding-left:14px;padding-right:14px}' +
     'html.platform-windows #filters.vs-float{position:relative;padding-top:0!important}' +
-    'html.platform-windows #filters.vs-float .view-switch{position:absolute;top:-42px;right:14px;margin:0;z-index:3}' +
+    'html.platform-windows #filters.vs-float .view-switch{position:absolute;top:-36px;right:12px;margin:0;z-index:3}' +
     '}';
   document.head.appendChild(st);
   var IC = { all: '📋', pending: '⏳', 'in progress': '🔧', completed: '✔️', delivered: '🚚' };
@@ -13701,6 +13714,76 @@ function waCredsOffer(o) {
     ['module-nav', 'mod-tab-orders'].forEach(function (id) { var e = document.getElementById(id); if (e) mo.observe(e, { attributes: true, attributeFilter: ['class'] }); });
   } catch (e) {}
   setInterval(sync, 1500); sync();
+})();
+
+/* ===== v2.06: deleted laboratories are really removed everywhere (no re-activation) ===== */
+function coWipeLocal(id, regOpt) {
+  try {
+    var reg = regOpt || coRegistry();
+    if (!regOpt) regSave(reg.filter(function (c) { return c.id !== id; })); else _regSave0(reg.filter(function (c) { return c.id !== id; }));
+    var idx = coIndex(); Object.keys(idx).forEach(function (k) { if (idx[k] === id) delete idx[k]; }); coRawSet(CO_IDX_KEY, JSON.stringify(idx));
+    var pre = 'co_' + id + '__', ks = []; for (var i = 0; i < localStorage.length; i++) { var k = _lsKey.call(localStorage, i); if (k && k.indexOf(pre) === 0) ks.push(k); } ks.forEach(function (k) { _lsDel.call(localStorage, k); });
+    if (coRawGet(CO_ACTIVE_KEY) === id) coRawSet(CO_ACTIVE_KEY, '');
+  } catch (e) { console.error(e); }
+}
+var cloudGoneShown = false;
+function cloudLabDeleted() {
+  if (cloudGoneShown || window.__DEV) return; cloudGoneShown = true;
+  try { if (cloudTimer) { clearInterval(cloudTimer); cloudTimer = null; } } catch (e) {}
+  var id = ACTIVE_CO;
+  try { var cfg = cloudCfg(); cfg.on = false; cfg.gone = true; cloudSaveCfg(cfg); } catch (e) {}
+  var ar = lang === 'ar', ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,25,50,.92);display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.innerHTML = '<div style="background:#fff;border-radius:16px;max-width:380px;padding:24px;text-align:center"><div style="font-size:42px">🚫</div><div style="font-weight:800;font-size:16px;margin:8px 0">' + (ar ? 'تم حذف هذا المختبر' : 'This laboratory has been deleted') + '</div><div style="font-size:13px;color:#555;margin-bottom:14px">' + (ar ? 'قام مسؤول النظام بحذف هذا المختبر. لم يعد تسجيل الدخول ممكناً.' : 'The system administrator removed this laboratory. Login is no longer possible.') + '</div><button class="btn btn-primary" id="gone-ok" style="width:100%">OK</button></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#gone-ok').onclick = function () {
+    try { sessionStorage.removeItem('danty_pending_login'); } catch (e) {}
+    if (id) coWipeLocal(id);
+    try { if (currentUser) doLogout(); } catch (e) {}
+    location.reload();
+  };
+}
+(function () { try { if (cloudCfg().gone) setTimeout(cloudLabDeleted, 1200); } catch (e) {} })();
+
+/* ===== v2.06: Technicians and Doctors get their own list pages inside User Management ===== */
+var USUB = null;
+(function () {
+  var st = document.createElement('style');
+  st.textContent = '.usum{display:flex;align-items:center;justify-content:space-between;gap:12px}.usum .us-t{font-weight:800;font-size:14px}.usum .us-s{font-size:12px;color:#5a6785;margin-top:3px}.usum .us-p{color:#d97706;font-weight:700}' +
+    '.usub-bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}.usub-bar input{flex:1;min-width:160px;padding:9px 12px;border:1px solid #cfd8e8;border-radius:10px;font-size:13px}' +
+    '@media (min-width:700px){html.platform-windows #users-body.page-body.usub{grid-template-columns:minmax(0,1fr)!important}}';
+  document.head.appendChild(st);
+  function secOf(body, emoji) { return [].slice.call(body.querySelectorAll(':scope>.section')).find(function (x) { var t = x.querySelector('.section-title'); return t && t.textContent.trim().indexOf(emoji) === 0; }); }
+  function cnt(role) { var a = users.filter(function (u) { return u.role === role; }); return { n: a.length, p: a.filter(function (u) { return !u.approved; }).length }; }
+  function summary(kind, icon, title, c) {
+    var ar = lang === 'ar', d = document.createElement('div'); d.className = 'section usum'; d.setAttribute('data-usum', kind);
+    d.innerHTML = '<div><div class="us-t">' + icon + ' ' + title + '</div><div class="us-s">' + c.n + (ar ? ' مسجل' : ' registered') + (c.p ? ' · <span class="us-p">' + c.p + (ar ? ' بانتظار الموافقة' : ' waiting for approval') + '</span>' : '') + '</div></div><button class="btn btn-primary btn-sm" style="white-space:nowrap">' + (ar ? 'فتح القائمة ›' : 'Open list ›') + '</button>';
+    d.querySelector('button').onclick = function () { USUB = kind; renderUsers(); var b = document.getElementById('users-body'); if (b) b.scrollTop = 0; };
+    return d;
+  }
+  function split() {
+    try {
+      var body = document.getElementById('users-body'); if (!body || body.querySelector('#my-name')) return;
+      var tech = secOf(body, '🔧'), doc = secOf(body, '🩺');
+      body.querySelectorAll(':scope>.usum,:scope>.usub-bar').forEach(function (e) { e.remove(); });
+      body.classList.toggle('usub', !!USUB);
+      var ar = lang === 'ar';
+      if (!USUB) {
+        if (tech) { tech.style.display = 'none'; tech.parentNode.insertBefore(summary('tech', '🔧', ar ? 'الفنيون' : 'Technicians', cnt('tech')), tech); }
+        if (doc) { doc.style.display = 'none'; doc.parentNode.insertBefore(summary('doc', '🩺', ar ? 'الأطباء' : 'Doctors', cnt('doctor')), doc); }
+      } else {
+        [].slice.call(body.querySelectorAll(':scope>.section')).forEach(function (x) { x.style.display = (x === (USUB === 'tech' ? tech : doc)) ? '' : 'none'; });
+        var bar = document.createElement('div'); bar.className = 'usub-bar';
+        bar.innerHTML = '<button class="btn btn-outline btn-sm">← ' + (ar ? 'إدارة المستخدمين' : 'User Management') + '</button><input type="search" placeholder="' + (ar ? 'بحث بالاسم أو اسم المستخدم…' : 'Search name / username / phone…') + '"/>';
+        bar.querySelector('button').onclick = function () { USUB = null; renderUsers(); };
+        bar.querySelector('input').oninput = function () { var q = this.value.trim().toLowerCase(); body.querySelectorAll('.user-card').forEach(function (c) { c.style.display = !q || (c.textContent || '').toLowerCase().indexOf(q) >= 0 ? '' : 'none'; }); };
+        body.insertBefore(bar, body.firstChild);
+        var sec = USUB === 'tech' ? tech : doc; if (sec) sec.style.gridColumn = '1/-1';
+      }
+    } catch (e) { console.error(e); }
+  }
+  var _r = renderUsers; renderUsers = function () { var r = _r.apply(this, arguments); split(); return r; };
+  ['openUsers', 'openMyAccount', 'goHome'].forEach(function (n) { var f = window[n]; if (typeof f !== 'function') return; window[n] = function () { if (n !== 'openUsers' || !document.getElementById('view-users') || document.getElementById('view-users').classList.contains('hidden')) USUB = null; return f.apply(this, arguments); }; });
 })();
 </script>
 </body>
