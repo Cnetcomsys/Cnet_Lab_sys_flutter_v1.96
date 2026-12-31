@@ -12564,7 +12564,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.12';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.14';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13904,16 +13904,16 @@ var USUB = null;
 
 /* ===== v2.08: doctors can fully edit (incl. category) their own orders while still Pending ===== */
 (function () {
-  function docCanEdit(o) { return !!(isDoctor() && o && o.fromDoctor && o.doctorUser && String(o.doctorUser).toLowerCase() === String(currentUser.username).toLowerCase() && (o.status || 'Pending') === 'Pending'); }
+  function docCanEdit(o) { return false; } /* v2.13: doctors cannot edit orders — contact the lab */
   window.docCanEdit = docCanEdit;
   var _od = openDetail;
   openDetail = function (id) {
     _od.apply(this, arguments);
     try {
       var o = orders.find(function (x) { return x.id === id; });
-      if (isDoctor() && editingId === id && docCanEdit(o)) {
+      if (isDoctor() && editingId === id) {
         var bar = document.getElementById('detail-bar');
-        if (bar && !bar.querySelector('[onclick^="editCurrent"]')) bar.insertAdjacentHTML('beforeend', '<button class="btn btn-outline" onclick="editCurrent()">✏️ ' + t('fullEdit') + '</button>');
+        if (bar && !bar.querySelector('.doc-edit-note')) bar.insertAdjacentHTML('beforeend', '<div class="doc-edit-note" style="flex:1 1 100%;text-align:center;font-size:12px;font-weight:700;color:#8a5a00;background:#fff6dc;border:1px solid #f1d58a;border-radius:10px;padding:8px 10px">✏️ ' + joL('To edit this job order, contact the Lab.', 'لتعديل أمر العمل هذا، يرجى التواصل مع المختبر.') + '</div>');
       }
     } catch (e) { console.error(e); }
   };
@@ -14076,6 +14076,202 @@ var USUB = null;
   };
   var _ai = applyStaticI18n; applyStaticI18n = function () { var r = _ai.apply(this, arguments); try { build(); labels(); } catch (e) {} return r; };
   build();
+})();
+
+/* ===== v2.13: (1) cloud sync turns on by itself on every device after login; (2) job order detail is read-only until Full Edit ===== */
+(function () {
+  var _cs = cloudStart;
+  cloudStart = function () {
+    _cs.apply(this, arguments);
+    try {
+      if (!cloudOn() && currentUser && !window.__DEV && (isSuper() || isPureAdmin())) {
+        var n = 0, iv = setInterval(function () {
+          n++;
+          if (CLOUD_CRED || n > 12) { clearInterval(iv); if (CLOUD_CRED && !cloudOn() && currentUser) { cloudEnable(true).then(function () { try { _cs(); } catch (e) {} }); } }
+        }, 400);
+      }
+    } catch (e) { console.error(e); }
+  };
+  var _jb2 = joBackup, tried = false;
+  joBackup = function () {
+    var r = _jb2.apply(this, arguments);
+    try {
+      if (!tried && !cloudOn() && CLOUD_CRED && (isSuper() || isPureAdmin())) {
+        tried = true; cloudEnable(true).then(function () { try { if (document.getElementById('jo-body')) _jb2.apply(window, []); } catch (e) {} });
+      }
+    } catch (e) { console.error(e); }
+    return r;
+  };
+  /* read-only detail */
+  var st = document.createElement('style'); st.id = 'v213-style';
+  st.textContent = '#detail-body.det-locked .paper *{pointer-events:none}#detail-body.det-locked .paper #f-tech,#detail-body.det-locked .paper .photo-item,#detail-body.det-locked .paper .photo-item img{pointer-events:auto}#detail-body.det-locked .paper .photo-add,#detail-body.det-locked .paper .del-photo,#detail-body.det-locked .paper .sugg-btn{display:none!important}';
+  document.head.appendChild(st);
+  function lock() {
+    try {
+      var d = document.getElementById('detail-body'); if (!d) return;
+      var on = typeof formMode !== 'undefined' && formMode === 'detail' && d.querySelector('.paper');
+      d.classList.toggle('det-locked', !!on);
+      if (on) d.querySelectorAll('.paper input,.paper textarea').forEach(function (x) { if (x.type === 'file') return; if (x.type === 'checkbox') x.disabled = true; else x.readOnly = true; x.tabIndex = -1; });
+    } catch (e) { console.error(e); }
+  }
+  var _rf = renderForm; renderForm = function () { var r = _rf.apply(this, arguments); lock(); return r; };
+  var _od2 = openDetail; openDetail = function () { var r = _od2.apply(this, arguments); lock(); return r; };
+  var _pe = persistDetailEdit; persistDetailEdit = function () { var d = document.getElementById('detail-body'); if (d && d.classList.contains('det-locked')) return; return _pe.apply(this, arguments); };
+})();
+
+/* ===== v2.14: login page promo (free 30-day trial) + full "App details" page (EN / AR) ===== */
+(function () {
+  var INFO = {
+    en: {
+      title: 'Cnet_Lab_sys — App details', close: 'Close', start: 'Register your laboratory free',
+      menu: [['ov', '🏠 Overview'], ['lab', '🦷 Laboratory management'], ['acc', '💰 Accounting (AED / VAT)'], ['roles', '👥 Users & access'], ['sec', '🔐 Security & cloud'], ['go', '🚀 Start free']],
+      ov: { h: 'One app for your whole dental laboratory', p: 'Cnet_Lab_sys manages your job orders, technicians, doctors and customers — and your accounting and UAE VAT — in one place. Works on phone, tablet and PC (Windows, Android, iPhone), in English and Arabic.', cards: [
+        ['🦷 Job orders', 'Create job orders with a dental chart, track every case from Pending to Delivered, and print or share them.'],
+        ['💰 Accounting', 'AED invoices with VAT, expenses, payroll, UAE VAT report, profit & loss, inventory, cash & bank.'],
+        ['👥 Teams', 'Separate access for Super Admin, Admin, Accountant, Technician and Doctor.'],
+        ['☁ Cloud', 'Your data is available on all your devices, with backup and restore.']] },
+      lab: { h: 'Laboratory management', cards: [
+        ['📝 Job orders', 'Three categories: FIXED APPLIANCES, REMOVABLE APPLIANCES and ORTHO WORK, each with its own items and a dental chart for selecting teeth.'],
+        ['🔢 Numbering & QR', 'Every job order gets its own number and QR code. Scan to open the case.'],
+        ['📊 Status tracking', 'Pending → In Progress → Completed → Delivered, with a progress bar and Overdue / Due-today alerts.'],
+        ['👷 Technicians', 'Assign cases to technicians, see the Technician board, and receive photos and notes from them.'],
+        ['🖨 Print & share', 'A4 job order print, PDF, and sharing by WhatsApp.'],
+        ['🚚 Delivery & schedule', 'Delivery sheet, schedule view, urgent cases, and notifying customers by WhatsApp.'],
+        ['👥 Customers', 'Dentists and clinics list, with fast suggestions while typing a job order.'],
+        ['🔁 Redo / Cancelled', 'Track redo and cancelled cases separately.'],
+        ['🔎 Search, bulk & export', 'Search and filters, bulk actions, daily summary, reports, export, and a data check tool.']] },
+      acc: { h: 'Accounting (AED / VAT)', cards: [
+        ['🧾 Invoices', 'Create AED invoices from job orders, with VAT, payments, credit notes and customer statements.'],
+        ['📋 Price list', 'Keep your price list and apply it when invoicing.'],
+        ['💸 Expenses & payroll', 'Record expenses (with input VAT) and staff payroll.'],
+        ['🏛 UAE VAT & P&L', 'UAE FTA VAT return summary and Profit & Loss report.'],
+        ['📦 Inventory', 'Track stock items.'],
+        ['🏦 Cash & bank', 'Cash and bank movements in one place.'],
+        ['📈 Reports', 'Dashboard, reports, progress report and case cost.'],
+        ['🔘 On or off', 'The accounting module can be switched on or off for each laboratory.']] },
+      roles: { h: 'Users & access', p: 'Each person sees only what their role needs.', cards: [
+        ['👑 Super Admin', 'Owner of the laboratory. Full access, company settings, creates Admins and Accountants, backup and restore, and the laboratory code.'],
+        ['🛡️ Admin', 'Runs the day-to-day: all job orders, assigning technicians, approving technicians and doctors, and editing orders.'],
+        ['💰 Accountant', 'Accounting and invoices only.'],
+        ['🔧 Technician', 'Registers with the laboratory code and is approved by the Admin. Sees only the cases assigned to them, adds photos and notes, and marks the work finished.'],
+        ['🩺 Doctor', 'Registers with the laboratory code and is approved by the Admin. Creates job orders, sees and follows only their own cases, and adds notes and photos.']] },
+      sec: { h: 'Security & cloud', cards: [
+        ['🔑 Safe login', 'Company Login for Super Admin / Admin / Accountant. Technicians and doctors use Tech or Doctor Login with the company code, username and password, so nobody can enter the wrong laboratory.'],
+        ['🏢 Separate laboratories', 'Every laboratory has its own code and its own data.'],
+        ['☁ Cloud sync', 'Turns on automatically. Work on several devices and everyone sees the same data.'],
+        ['💾 Backup & restore', 'Download a backup any time and restore it when needed.'],
+        ['💬 WhatsApp login details', 'Send a new user their login details (app link, company code, username, password) by WhatsApp in one tap.'],
+        ['🌐 English & Arabic', 'Switch language at any time; Arabic is fully right-to-left.']] },
+      go: { h: 'Start free', p: 'Register your laboratory now and try everything free for {n} days. No complicated setup.' }
+    },
+    ar: {
+      title: 'Cnet_Lab_sys — تفاصيل التطبيق', close: 'إغلاق', start: 'سجّل مختبرك مجاناً',
+      menu: [['ov', '🏠 نظرة عامة'], ['lab', '🦷 إدارة المختبر'], ['acc', '💰 المحاسبة (درهم / ضريبة)'], ['roles', '👥 المستخدمون والصلاحيات'], ['sec', '🔐 الأمان والسحابة'], ['go', '🚀 ابدأ مجاناً']],
+      ov: { h: 'تطبيق واحد لكل مختبر الأسنان', p: 'يدير Cnet_Lab_sys أوامر العمل والفنيين والأطباء والعملاء — والمحاسبة وضريبة القيمة المضافة الإماراتية — في مكان واحد. يعمل على الجوال والتابلت والكمبيوتر (ويندوز وأندرويد وآيفون) بالعربية والإنجليزية.', cards: [
+        ['🦷 أوامر العمل', 'أنشئ أوامر العمل مع مخطط الأسنان، وتابع كل حالة من الانتظار حتى التسليم، واطبعها أو شاركها.'],
+        ['💰 المحاسبة', 'فواتير بالدرهم مع الضريبة، المصروفات، الرواتب، تقرير ضريبة القيمة المضافة، الأرباح والخسائر، المخزون، النقد والبنك.'],
+        ['👥 الفرق', 'صلاحيات منفصلة للمدير العام والمدير والمحاسب والفني والطبيب.'],
+        ['☁ السحابة', 'بياناتك متاحة على كل أجهزتك مع نسخ احتياطي واستعادة.']] },
+      lab: { h: 'إدارة المختبر', cards: [
+        ['📝 أوامر العمل', 'ثلاث فئات: التركيبات الثابتة والأجهزة المتحركة وأعمال التقويم، لكل منها بنودها ومخطط أسنان لاختيار الأسنان.'],
+        ['🔢 الترقيم ورمز QR', 'لكل أمر عمل رقمه ورمز QR الخاص به. امسح الرمز لفتح الحالة.'],
+        ['📊 متابعة الحالة', 'انتظار ← قيد التنفيذ ← مكتمل ← مسلّم، مع شريط تقدّم وتنبيهات التأخير وتسليم اليوم.'],
+        ['👷 الفنيون', 'عيّن الحالات للفنيين، شاهد لوحة الفنيين، واستقبل صورهم وملاحظاتهم.'],
+        ['🖨 الطباعة والمشاركة', 'طباعة أمر العمل بحجم A4 وملف PDF والمشاركة عبر واتساب.'],
+        ['🚚 التسليم والجدول', 'كشف التسليم وجدول المواعيد والحالات العاجلة وإشعار العملاء عبر واتساب.'],
+        ['👥 العملاء', 'قائمة الأطباء والعيادات مع اقتراحات سريعة أثناء كتابة أمر العمل.'],
+        ['🔁 إعادة / ملغاة', 'تابع حالات الإعادة والحالات الملغاة بشكل منفصل.'],
+        ['🔎 بحث وإجراءات جماعية وتصدير', 'بحث وفلاتر وإجراءات جماعية وملخص يومي وتقارير وتصدير وأداة فحص البيانات.']] },
+      acc: { h: 'المحاسبة (درهم / ضريبة)', cards: [
+        ['🧾 الفواتير', 'أنشئ فواتير بالدرهم من أوامر العمل مع الضريبة والدفعات وإشعارات الدائن وكشوف حساب العملاء.'],
+        ['📋 قائمة الأسعار', 'احتفظ بقائمة أسعارك وطبّقها عند إصدار الفواتير.'],
+        ['💸 المصروفات والرواتب', 'سجّل المصروفات (مع ضريبة المدخلات) ورواتب الموظفين.'],
+        ['🏛 ضريبة الإمارات والأرباح', 'ملخص إقرار ضريبة القيمة المضافة للهيئة الاتحادية للضرائب وتقرير الأرباح والخسائر.'],
+        ['📦 المخزون', 'تتبّع أصناف المخزون.'],
+        ['🏦 النقد والبنك', 'حركة النقد والبنك في مكان واحد.'],
+        ['📈 التقارير', 'لوحة المعلومات والتقارير وتقرير التقدم وتكلفة الحالة.'],
+        ['🔘 تشغيل أو إيقاف', 'يمكن تشغيل وحدة المحاسبة أو إيقافها لكل مختبر.']] },
+      roles: { h: 'المستخدمون والصلاحيات', p: 'كل شخص يرى فقط ما يحتاجه دوره.', cards: [
+        ['👑 المدير العام', 'مالك المختبر. صلاحيات كاملة وإعدادات الشركة وإنشاء المدراء والمحاسبين والنسخ الاحتياطي والاستعادة ورمز المختبر.'],
+        ['🛡️ المدير', 'يدير العمل اليومي: كل أوامر العمل وتعيين الفنيين والموافقة على الفنيين والأطباء وتعديل الأوامر.'],
+        ['💰 المحاسب', 'المحاسبة والفواتير فقط.'],
+        ['🔧 الفني', 'يسجّل برمز المختبر ويوافق عليه المدير. يرى فقط الحالات المعيّنة له، ويضيف الصور والملاحظات، ويحدد انتهاء العمل.'],
+        ['🩺 الطبيب', 'يسجّل برمز المختبر ويوافق عليه المدير. ينشئ أوامر العمل، ويرى ويتابع حالاته فقط، ويضيف الملاحظات والصور.']] },
+      sec: { h: 'الأمان والسحابة', cards: [
+        ['🔑 دخول آمن', 'دخول الشركة للمدير العام والمدير والمحاسب. أما الفنيون والأطباء فيستخدمون «دخول فني أو طبيب» برمز الشركة واسم المستخدم وكلمة المرور، فلا يمكن لأحد دخول مختبر خاطئ.'],
+        ['🏢 مختبرات منفصلة', 'لكل مختبر رمزه وبياناته الخاصة.'],
+        ['☁ مزامنة سحابية', 'تعمل تلقائياً. اعمل على عدة أجهزة ويرى الجميع نفس البيانات.'],
+        ['💾 نسخ احتياطي واستعادة', 'حمّل نسخة احتياطية في أي وقت واستعدها عند الحاجة.'],
+        ['💬 بيانات الدخول عبر واتساب', 'أرسل للمستخدم الجديد بيانات دخوله (رابط التطبيق ورمز الشركة واسم المستخدم وكلمة المرور) عبر واتساب بنقرة واحدة.'],
+        ['🌐 العربية والإنجليزية', 'بدّل اللغة في أي وقت؛ والعربية بالكامل من اليمين إلى اليسار.']] },
+      go: { h: 'ابدأ مجاناً', p: 'سجّل مختبرك الآن وجرّب كل شيء مجاناً لمدة {n} يوماً. بدون إعدادات معقدة.' }
+    }
+  };
+  var infoLang = 'en', infoTab = 'ov';
+  function days() { try { return Number(devCfg().trial) || 30; } catch (e) { return 30; } }
+  function curLang() { return (typeof lang !== 'undefined' && lang === 'ar') ? 'ar' : 'en'; }
+  var st = document.createElement('style'); st.id = 'v214-style';
+  st.textContent = '.lg-promo{margin:14px 0 6px;padding:12px 12px 10px;border-radius:16px;background:linear-gradient(135deg,#eaf7ee,#fff7e0);border:1.5px solid #8fd1a4;text-align:center}' +
+    '.lg-promo .lg-pt{font-size:13px;font-weight:800;color:#14532d;line-height:1.4}.lg-promo .lg-ps{font-size:11.5px;color:#4b5b4f;margin-top:2px}' +
+    '.lg-promo .lg-pb{display:flex;gap:8px;margin-top:9px}.lg-promo .lg-pb button{flex:1;padding:8px 6px;border-radius:12px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit}' +
+    '.lg-promo .lg-b1{background:#15803d;color:#fff;border:0}.lg-promo .lg-b2{background:#fff;color:#1f3a6e;border:1.5px solid #1f3a6e}' +
+    '#app-info{position:fixed;inset:0;z-index:2147483000;background:#f3f6fb;display:flex;flex-direction:column;font-family:inherit;color:#1c2b4a}' +
+    '#app-info .ai-h{background:linear-gradient(135deg,#1f3a6e,#14284d);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px}' +
+    '#app-info .ai-h .ai-t{flex:1;font-weight:800;font-size:15px}#app-info .ai-h button{border:0;border-radius:14px;padding:6px 12px;font-weight:800;font-size:12px;cursor:pointer;font-family:inherit}' +
+    '#app-info .ai-lg{display:flex;gap:3px;background:rgba(255,255,255,.18);border-radius:16px;padding:3px}#app-info .ai-lg button{background:transparent;color:#fff}#app-info .ai-lg button.on{background:#fff;color:#1f3a6e}' +
+    '#app-info .ai-x{background:#fff;color:#1f3a6e}' +
+    '#app-info .ai-w{flex:1;min-height:0;display:flex;flex-direction:column}' +
+    '#app-info .ai-m{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;background:#fff;border-bottom:1px solid #dfe6f3;flex:none}' +
+    '#app-info .ai-m button{flex:none;border:1.5px solid #cfd8ea;background:#f6f8fc;color:#1f3a6e;border-radius:18px;padding:7px 12px;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;white-space:nowrap}#app-info .ai-m button.on{background:#1f3a6e;color:#fff;border-color:#1f3a6e}' +
+    '#app-info .ai-b{flex:1;overflow:auto;padding:16px 14px 28px}#app-info .ai-in{max-width:880px;margin:0 auto}' +
+    '#app-info h2{margin:0 0 6px;font-size:20px}#app-info .ai-p{color:#4a5a78;font-size:13.5px;line-height:1.6;margin:0 0 12px}' +
+    '#app-info .ai-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}' +
+    '#app-info .ai-c{background:#fff;border:1px solid #dfe6f3;border-radius:14px;padding:12px 13px;box-shadow:0 2px 8px rgba(31,58,110,.05)}#app-info .ai-c b{display:block;font-size:14px;margin-bottom:4px}#app-info .ai-c span{font-size:12.5px;color:#4a5a78;line-height:1.55}' +
+    '#app-info .ai-go{margin-top:14px;padding:16px;border-radius:16px;background:linear-gradient(135deg,#eaf7ee,#fff7e0);border:1.5px solid #8fd1a4;text-align:center}#app-info .ai-go button{margin-top:10px;background:#15803d;color:#fff;border:0;border-radius:14px;padding:11px 20px;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit}' +
+    '@media (min-width:760px){#app-info .ai-w{flex-direction:row}#app-info .ai-m{flex-direction:column;width:250px;overflow:auto;border-bottom:0;border-inline-end:1px solid #dfe6f3;padding:14px 12px}#app-info .ai-m button{text-align:start;border-radius:12px;font-size:13.5px;padding:10px 12px}#app-info .ai-b{padding:22px 26px}}';
+  document.head.appendChild(st);
+  function cards(a) { return '<div class="ai-g">' + a.map(function (c) { return '<div class="ai-c"><b>' + esc(c[0]) + '</b><span>' + esc(c[1]) + '</span></div>'; }).join('') + '</div>'; }
+  function body() {
+    var D = INFO[infoLang], s = D[infoTab], h = '';
+    if (infoTab === 'go') {
+      h = '<h2>' + esc(s.h) + '</h2><div class="ai-go"><div style="font-size:15px;font-weight:800;color:#14532d">🎁 ' + esc(s.p.replace('{n}', days())) + '</div><button onclick="openAppInfo(false);showAuthView(\'co-reg\')">' + esc(D.start) + ' ›</button></div>';
+    } else {
+      h = '<h2>' + esc(s.h) + '</h2>' + (s.p ? '<p class="ai-p">' + esc(s.p) + '</p>' : '') + cards(s.cards);
+      if (infoTab === 'ov') h += '<div class="ai-go"><div style="font-size:14px;font-weight:800;color:#14532d">🎁 ' + esc(INFO[infoLang].go.p.replace('{n}', days())) + '</div><button onclick="openAppInfo(false);showAuthView(\'co-reg\')">' + esc(D.start) + ' ›</button></div>';
+    }
+    return h;
+  }
+  function render() {
+    var ov = document.getElementById('app-info'); if (!ov) return;
+    var D = INFO[infoLang];
+    ov.setAttribute('dir', infoLang === 'ar' ? 'rtl' : 'ltr');
+    ov.innerHTML = '<div class="ai-h"><div class="ai-t">🦷 ' + esc(D.title) + '</div><div class="ai-lg"><button class="' + (infoLang === 'en' ? 'on' : '') + '" onclick="appInfoLang(\'en\')">EN</button><button class="' + (infoLang === 'ar' ? 'on' : '') + '" onclick="appInfoLang(\'ar\')">العربية</button></div><button class="ai-x" onclick="openAppInfo(false)">✕ ' + esc(D.close) + '</button></div>' +
+      '<div class="ai-w"><div class="ai-m">' + D.menu.map(function (m) { return '<button class="' + (m[0] === infoTab ? 'on' : '') + '" onclick="appInfoTab(\'' + m[0] + '\')">' + esc(m[1]) + '</button>'; }).join('') + '</div><div class="ai-b"><div class="ai-in">' + body() + '</div></div></div>';
+  }
+  window.appInfoLang = function (l) { infoLang = l; render(); };
+  window.appInfoTab = function (t) { infoTab = t; render(); var b = document.querySelector('#app-info .ai-b'); if (b) b.scrollTop = 0; };
+  window.openAppInfo = function (show) {
+    var ov = document.getElementById('app-info');
+    if (show === false) { if (ov) ov.remove(); return; }
+    if (ov) ov.remove();
+    ov = document.createElement('div'); ov.id = 'app-info'; document.body.appendChild(ov);
+    infoLang = curLang(); infoTab = 'ov'; render();
+  };
+  function promo() {
+    var box = document.getElementById('auth-login'); if (!box) return;
+    var p = document.getElementById('lg-promo');
+    if (!p) {
+      p = document.createElement('div'); p.id = 'lg-promo'; p.className = 'lg-promo';
+      var btn = box.querySelector('button.btn-primary'); if (btn) btn.insertAdjacentElement('afterend', p); else box.appendChild(p);
+    }
+    var ar = curLang() === 'ar', n = days();
+    p.setAttribute('dir', ar ? 'rtl' : 'ltr');
+    p.innerHTML = '<div class="lg-pt">🎁 ' + (ar ? 'سجّل مختبرك مجاناً وجرّبه ' + n + ' يوماً' : 'Register your laboratory free — try it for ' + n + ' days') + '</div>' +
+      '<div class="lg-ps">' + (ar ? 'تعرّف على التطبيق قبل التسجيل' : 'See everything the app can do before you register') + '</div>' +
+      '<div class="lg-pb"><button type="button" class="lg-b1" onclick="showAuthView(\'co-reg\')">' + (ar ? 'سجّل مجاناً' : 'Register free') + '</button><button type="button" class="lg-b2" onclick="openAppInfo()">ℹ️ ' + (ar ? 'تفاصيل التطبيق' : 'App details') + '</button></div>';
+  }
+  var _ai = applyStaticI18n; applyStaticI18n = function () { var r = _ai.apply(this, arguments); try { promo(); } catch (e) {} return r; };
+  promo();
 })();
 </script>
 </body>
