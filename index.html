@@ -11464,9 +11464,10 @@ function devPricesHtml() {
   return '<div style="background:#fff;border-radius:12px;padding:14px"><div style="font-weight:800;margin-bottom:8px">Subscription pricing (AED)</div>' +
     '<div class="field"><label>First year total (incl. annual fee)</label><input id="dc-first" type="number" value="' + c.first + '"/></div><div class="field"><label>Annual subscription fee</label><input id="dc-annual" type="number" value="' + c.annual + '"/></div>' +
     '<div class="field"><label>AED per 1 USD (for non-UAE laboratories)</label><input id="dc-usd" type="number" step="0.0001" value="' + c.usd + '"/></div><div class="field"><label>Free trial (days)</label><input id="dc-trial" type="number" value="' + c.trial + '"/></div>' +
-    '<button class="btn btn-primary" onclick="devSavePrices()">Save</button><div style="font-size:12px;color:#555;margin-top:12px">Notifications are e-mailed to <b>' + DEV_EMAIL + '</b>. The first e-mail sent through the free formsubmit.co service asks you to confirm the address once — click the confirmation link in that mail.</div></div>';
+    '<button class="btn btn-primary" onclick="devSavePrices()">Save</button></div><div style="background:#fff;border-radius:12px;padding:14px;margin-top:10px"><div style="font-weight:800;margin-bottom:8px">🔗 App link (sent in WhatsApp login details)</div><div class="field"><input id="dc-link" value="' + esc(c.applink || APP_LINK_DEFAULT) + '"/></div><button class="btn btn-primary" onclick="devSaveLink()">Save link</button><button class="btn btn-outline" style="margin-inline-start:8px" onclick="document.getElementById(\'dc-link\').value=APP_LINK_DEFAULT">Default</button><div style="font-size:12px;color:#555;margin-top:8px">Change it any time — every laboratory device (Windows and mobile) uses the new link for Login via WA and for new registrations automatically.</div></div><div style="background:#fff;border-radius:12px;padding:14px;margin-top:10px"><div style="font-size:12px;color:#555">Notifications are e-mailed to <b>' + DEV_EMAIL + '</b>. The first e-mail sent through the free formsubmit.co service asks you to confirm the address once — click the confirmation link in that mail.</div></div>';
 }
-function devSavePrices() { var g = function (i) { return Number(document.getElementById(i).value) || 0; }; devCfgSet({ first: g('dc-first'), annual: g('dc-annual'), usd: g('dc-usd') || 3.6725, trial: g('dc-trial') || 30 }); toast('Saved'); devRender(); }
+function devSavePrices() { var g = function (i) { return Number(document.getElementById(i).value) || 0; }; var c = devCfg(); c.first = g('dc-first'); c.annual = g('dc-annual'); c.usd = g('dc-usd') || 3.6725; c.trial = g('dc-trial') || 30; devCfgSet(c); toast('Saved'); devRender(); }
+function devSaveLink() { var v = (document.getElementById('dc-link').value || '').trim(); if (v && !/^https?:\/\//i.test(v)) v = 'https://' + v; var c = devCfg(); if (v) c.applink = v; else delete c.applink; devCfgSet(c); toast('Saved — reaches all devices'); devRender(); }
 function devCfgSet(o) { coRawSet(DEV_CFG_KEY, JSON.stringify(o)); }
 function devOv(html) {
   var ov = document.createElement('div'); ov.className = 'dev-ov'; ov.setAttribute('data-nofix', '1');
@@ -11719,6 +11720,7 @@ function devPricesHtml() {
     '<div class="field"><label>Email *</label><input id="dp-mail" type="email" value="' + esc(p.email) + '"/></div><div class="field"><label>Phone number</label><input id="dp-phone" type="tel" value="' + esc(p.phone) + '"/></div><div class="field"><label>WhatsApp number</label><input id="dp-wa" type="tel" value="' + esc(p.whatsapp) + '" placeholder="+971 5X XXX XXXX"/></div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="devSaveProfile()">Save</button><button class="btn btn-outline btn-sm" onclick="devTestMail()">✉ Send test email</button></div><div style="font-size:11px;color:#666;margin-top:6px">Changing the e-mail: the free e-mail service asks you to confirm the new address once (click the link in the first mail).</div></div>' +
     '<div style="background:#fff;border-radius:12px;padding:14px;margin-bottom:10px"><div style="font-weight:800;margin-bottom:8px">🔐 Change controller password</div><div id="dpw-err" class="error-msg hidden"></div><div class="field"><label>Current password</label><input id="dpw-old" type="password"/></div><div class="field"><label>New password (min 6)</label><input id="dpw-new" type="password"/></div><div class="field"><label>Confirm new password</label><input id="dpw-new2" type="password"/></div><button class="btn btn-primary btn-sm" onclick="devSavePw()">Change password</button></div>' +
+    '<div style="background:#fff;border-radius:12px;padding:14px;margin-bottom:10px"><div style="font-weight:800;margin-bottom:8px">🔗 App link (sent in WhatsApp login details)</div><div class="field"><input id="dc-link" value="' + esc(c.applink || APP_LINK_DEFAULT) + '"/></div><button class="btn btn-primary btn-sm" onclick="devSaveLink()">Save link</button><button class="btn btn-outline btn-sm" style="margin-inline-start:8px" onclick="document.getElementById(\'dc-link\').value=APP_LINK_DEFAULT">Default</button><div style="font-size:12px;color:#555;margin-top:8px">Change it any time — every laboratory device (Windows and mobile) uses the new link for Login via WA and for new registrations automatically.</div></div>' +
     '<div style="background:#fff;border-radius:12px;padding:14px"><div style="font-weight:800;margin-bottom:8px">Subscription pricing (AED)</div>' +
     '<div class="field"><label>First year total (incl. annual fee)</label><input id="dc-first" type="number" value="' + c.first + '"/></div><div class="field"><label>Annual subscription fee</label><input id="dc-annual" type="number" value="' + c.annual + '"/></div>' +
     '<div class="field"><label>AED per 1 USD (for non-UAE laboratories)</label><input id="dc-usd" type="number" step="0.0001" value="' + c.usd + '"/></div><div class="field"><label>Free trial (days)</label><input id="dc-trial" type="number" value="' + c.trial + '"/></div><button class="btn btn-primary btn-sm" onclick="devSavePrices()">Save</button></div>';
@@ -12562,7 +12564,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.07';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.08';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -12921,7 +12923,13 @@ function docScope() {
   var _sv = saveOrder;
   saveOrder = function () {
     if (!isDoctor()) return _sv.apply(this, arguments);
-    if (editingId) { toast(joL('Doctors cannot edit job orders', 'لا يمكن للطبيب تعديل أوامر العمل')); return; }
+    if (editingId) {
+      var o0 = orders.find(function (x) { return x.id === editingId; });
+      if (!(window.docCanEdit && window.docCanEdit(o0))) { toast(joL('Doctors cannot edit job orders', 'لا يمكن للطبيب تعديل أوامر العمل')); return; }
+      var k0 = { assignedTech: o0.assignedTech, doctorUser: o0.doctorUser, fromDoctor: true, status: o0.status, photos: o0.photos }, r0 = _sv.apply(this, arguments);
+      var o1 = orders.find(function (x) { return x.id === o0.id; }); if (o1) { for (var kk in k0) o1[kk] = k0[kk]; saveOrders(); }
+      return r0;
+    }
     var n0 = orders.length, u = docRec(), r = _sv.apply(this, arguments);
     if (orders.length > n0) {
       var o = orders[orders.length - 1]; o.doctorUser = currentUser.username; o.fromDoctor = true; if (!o.dentist) o.dentist = u.name;
@@ -13545,8 +13553,8 @@ async function devLabUsersFetch(reg, q) {
 })();
 
 /* ===== v2.01: send login details (app link, app name, username, password, company code) by WhatsApp ===== */
-var APP_LINK_DEFAULT = 'https://claude.ai/artifact/94r1AqYC71MayimWjddeHm';
-function waAppLink() { try { return localStorage.getItem('cnet_app_link') || APP_LINK_DEFAULT; } catch (e) { return APP_LINK_DEFAULT; } }
+var APP_LINK_DEFAULT = 'https://cnetlabsys199.vercel.app/';
+function waAppLink() { try { var l = (devCfg().applink || '').trim(); return l || APP_LINK_DEFAULT; } catch (e) { return APP_LINK_DEFAULT; } }
 function waCredsText(o) {
   var ar = lang === 'ar', roleTxt = o.role === 'doctor' ? (ar ? 'طبيب (الدخول من "Doctor Login")' : 'Doctor (use "Doctor Login")') : o.role === 'tech' ? (ar ? 'فني' : 'Technician') : o.role === 'accountant' ? (ar ? 'محاسب' : 'Accountant') : (ar ? 'مدير' : 'Admin');
   return (ar ? 'مرحباً ' : 'Hello ') + (o.name || '') + ',\n' + (ar ? 'بيانات الدخول إلى التطبيق:' : 'Your login details:') + '\n\n' +
@@ -13572,7 +13580,6 @@ function waCredsOffer(o) {
     ov.querySelector('#wc-go').onclick = function () {
       var ph = normalizeWa(ov.querySelector('#wc-ph').value).replace(/^\+/, '').replace(/\D/g, '');
       if (!ph) return toast(lang === 'ar' ? 'أدخل رقم واتساب' : 'Enter a WhatsApp number');
-      try { if (o.link) localStorage.setItem('cnet_app_link', o.link); } catch (e) {}
       var a = document.createElement('a'); a.href = 'https://wa.me/' + ph + '?text=' + encodeURIComponent(msg.value); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
     };
   } catch (e) { console.error(e); }
@@ -13893,6 +13900,36 @@ var USUB = null;
     } catch (e) { console.error(e); }
   }
   var _r = renderUsers; renderUsers = function () { var r = _r.apply(this, arguments); winSplit(); return r; };
+})();
+
+/* ===== v2.08: doctors can fully edit (incl. category) their own orders while still Pending ===== */
+(function () {
+  function docCanEdit(o) { return !!(isDoctor() && o && o.fromDoctor && o.doctorUser && String(o.doctorUser).toLowerCase() === String(currentUser.username).toLowerCase() && (o.status || 'Pending') === 'Pending'); }
+  window.docCanEdit = docCanEdit;
+  var _od = openDetail;
+  openDetail = function (id) {
+    _od.apply(this, arguments);
+    try {
+      var o = orders.find(function (x) { return x.id === id; });
+      if (isDoctor() && editingId === id && docCanEdit(o)) {
+        var bar = document.getElementById('detail-bar');
+        if (bar && !bar.querySelector('[onclick^="editCurrent"]')) bar.insertAdjacentHTML('beforeend', '<button class="btn btn-outline" onclick="editCurrent()">✏️ ' + t('fullEdit') + '</button>');
+      }
+    } catch (e) { console.error(e); }
+  };
+  var _ec = editCurrent;
+  editCurrent = function () {
+    if (!isDoctor()) return _ec.apply(this, arguments);
+    var o = orders.find(function (x) { return x.id === editingId; });
+    if (!docCanEdit(o)) { toast(joL('You can edit your order only while it is Pending', 'يمكنك تعديل الطلب فقط وهو قيد الانتظار')); return; }
+    formState = JSON.parse(JSON.stringify(o)); showView('create');
+    document.getElementById('header-title').textContent = t('editJobOrder'); renderForm();
+  };
+  var _sa = setApplianceType;
+  setApplianceType = function () {
+    if (isDoctor() && editingId && formMode === 'detail') { var o = orders.find(function (x) { return x.id === editingId; }); if (!docCanEdit(o)) { toast(joL('Doctors cannot edit job orders', 'لا يمكن للطبيب تعديل أوامر العمل')); return; } }
+    return _sa.apply(this, arguments);
+  };
 })();
 </script>
 </body>
