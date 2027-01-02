@@ -12586,7 +12586,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.17';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.18';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -14297,8 +14297,9 @@ var USUB = null;
 })();
 </script>
 <script>
-/* ===== v2.17: Owner-only full data / job orders Excel download ===== */
+/* ===== v2.18: professional Excel export (owner only) ===== */
 (function () {
+  /* ---------- zip / crc ---------- */
   var crcT = null;
   function crc32(u8) { if (!crcT) { crcT = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; } } var c2 = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) c2 = crcT[(c2 ^ u8[i]) & 255] ^ (c2 >>> 8); return (c2 ^ 0xFFFFFFFF) >>> 0; }
   function enc(s) { return new TextEncoder().encode(s); }
@@ -14318,70 +14319,280 @@ var USUB = null;
   }
   function xe(s) { return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function col(n) { var s = ''; n++; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
-  function sheetXml(rows) {
-    var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>';
-    rows.forEach(function (r, ri) {
-      x += '<row r="' + (ri + 1) + '">';
-      r.forEach(function (v, ci) {
-        if (v === null || v === undefined || v === '') return;
-        var ref = col(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
-        if (typeof v === 'number' && isFinite(v)) x += '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>';
-        else { v = String(v); if (v.length > 32000) v = v.slice(0, 32000); x += '<c r="' + ref + '" t="inlineStr"' + st + '><is><t xml:space="preserve">' + xe(v) + '</t></is></c>'; }
+
+  /* ---------- styles ---------- */
+  var FONTS = ['<font><sz val="10"/><name val="Calibri"/></font>',
+    '<font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>',
+    '<font><i/><sz val="9"/><color rgb="FF595959"/><name val="Calibri"/></font>',
+    '<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>',
+    '<font><b/><sz val="10"/><name val="Calibri"/></font>',
+    '<font><b/><sz val="11"/><color rgb="FF1F3A6E"/><name val="Calibri"/></font>'];
+  function fillX(rgb) { return '<fill><patternFill patternType="solid"><fgColor rgb="FF' + rgb + '"/><bgColor indexed="64"/></patternFill></fill>'; }
+  var FILLS = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', fillX('1F3A6E'), fillX('2E5C9A'), fillX('F2F6FB'), fillX('DCE6F4'), fillX('E8EEF7')];
+  var thin = function (t) { return '<' + t + ' style="thin"><color rgb="FFBFC9D6"/></' + t + '>'; };
+  var BORDERS = ['<border><left/><right/><top/><bottom/><diagonal/></border>',
+    '<border>' + thin('left') + thin('right') + thin('top') + thin('bottom') + '<diagonal/></border>',
+    '<border>' + thin('left') + thin('right') + '<top style="medium"><color rgb="FF1F3A6E"/></top>' + thin('bottom') + '<diagonal/></border>'];
+  var NUMFMTS = '<numFmts count="4"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="dd\\-mmm\\-yyyy"/><numFmt numFmtId="166" formatCode="0.0&quot;%&quot;"/><numFmt numFmtId="167" formatCode="dd\\-mmm\\-yyyy\\ hh:mm"/></numFmts>';
+  var XF = [], XFMAP = {};
+  function xf(font, fill, border, nf, h, v, wrap) {
+    var k = [font, fill, border, nf, h, v, wrap].join('|'); if (XFMAP[k] !== undefined) return XFMAP[k];
+    XF.push('<xf numFmtId="' + nf + '" fontId="' + font + '" fillId="' + fill + '" borderId="' + border + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="' + h + '" vertical="' + v + '"' + (wrap ? ' wrapText="1"' : '') + '/></xf>');
+    return (XFMAP[k] = XF.length - 1);
+  }
+  xf(0, 0, 0, 0, 'left', 'bottom', false); /* index 0 default */
+  var NF = { text: 0, center: 0, wrap: 0, int: 3, money: 164, pct: 166, date: 165, dt: 167 }, HA = { text: 'left', wrap: 'left', center: 'center', int: 'right', money: 'right', pct: 'right', date: 'center', dt: 'center' };
+  function cellStyle(t, z) { return xf(0, z ? 4 : 0, 1, NF[t] || 0, HA[t] || 'left', 'top', t === 'wrap' || t === 'text'); }
+  function totStyle(t) { return xf(4, 5, 2, NF[t] || 0, t === 'text' ? 'left' : 'right', 'center', false); }
+  var S_TITLE = function () { return xf(1, 2, 0, 0, 'left', 'center', false); }, S_SUB = function () { return xf(2, 0, 0, 0, 'left', 'center', false); }, S_HEAD = function () { return xf(3, 3, 1, 0, 'center', 'center', true); }, S_SEC = function () { return xf(5, 6, 1, 0, 'left', 'center', false); }, S_LBL = function () { return xf(4, 6, 1, 0, 'left', 'top', true); };
+
+  /* ---------- values ---------- */
+  function serialD(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); if (!m) return null; return Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 + 25569; }
+  function serialDT(s) { if (!s) return null; var d = new Date(s); if (isNaN(d)) return null; return (d.getTime() - d.getTimezoneOffset() * 60000) / 86400000 + 25569; }
+  function conv(v, t) {
+    if (v === null || v === undefined || v === '') return null;
+    if (t === 'date') { var d = serialD(v); return d === null ? String(v) : d; }
+    if (t === 'dt') { var e = serialDT(v); return e === null ? String(v) : e; }
+    if (t === 'int' || t === 'money' || t === 'pct') { var n = Number(v); return isFinite(n) ? n : String(v); }
+    if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+    if (typeof v === 'object') { try { return JSON.stringify(v); } catch (x) { return ''; } }
+    return v;
+  }
+  function cx(ref, v, s) {
+    if (v === null || v === undefined) return '<c r="' + ref + '" s="' + s + '"/>';
+    if (typeof v === 'number') return '<c r="' + ref + '" s="' + s + '"><v>' + v + '</v></c>';
+    v = String(v); if (v.length > 32000) v = v.slice(0, 32000);
+    return '<c r="' + ref + '" s="' + s + '" t="inlineStr"><is><t xml:space="preserve">' + xe(v) + '</t></is></c>';
+  }
+  function stamp() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getDate()) + '-' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + '-' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+  function labTitle() { return String((acctCfg && acctCfg.labName) || 'Laboratory'); }
+  function who() { try { return currentUser ? (currentUser.name || currentUser.username) : ''; } catch (e) { return ''; } }
+
+  /* ---------- sheet xml ---------- */
+  function sheetXml(sh) {
+    var cols = sh.cols, nc = cols.length, last = col(nc - 1), rowsX = '', r = 1, merges = [];
+    var titleS = S_TITLE(), subS = S_SUB(), headS = S_HEAD();
+    rowsX += '<row r="1" ht="30" customHeight="1">' + cols.map(function (c, i) { return cx(col(i) + '1', i === 0 ? sh.title : null, titleS); }).join('') + '</row>'; merges.push('A1:' + last + '1');
+    rowsX += '<row r="2" ht="18" customHeight="1">' + cols.map(function (c, i) { return cx(col(i) + '2', i === 0 ? (labTitle() + '  ·  ' + (sh.sub || '') + '  ·  Exported ' + stamp() + (who() ? ' by ' + who() : '')) : null, subS); }).join('') + '</row>'; merges.push('A2:' + last + '2');
+    var hdr = 4; rowsX += '<row r="3" ht="6" customHeight="1"/>';
+    var first = hdr + 1, cur = first, sums = {};
+    rowsX += '<row r="' + hdr + '" ht="32" customHeight="1">' + cols.map(function (c, i) { return cx(col(i) + hdr, c.h, headS); }).join('') + '</row>';
+    var summary = !!sh.summary;
+    sh.rows.forEach(function (row, ri) {
+      if (row && row.section) {
+        rowsX += '<row r="' + cur + '" ht="20" customHeight="1">' + cols.map(function (c, i) { return cx(col(i) + cur, i === 0 ? row.section : null, S_SEC()); }).join('') + '</row>'; merges.push('A' + cur + ':' + last + cur); cur++; return;
+      }
+      var z = !summary && (ri % 2 === 1), x = '<row r="' + cur + '">';
+      cols.forEach(function (c, i) {
+        var raw = row[i], t = c.t || 'text';
+        if (raw && typeof raw === 'object' && raw.t) { t = raw.t; raw = raw.v; }
+        var v = conv(raw, t), s = (summary && i === 0) ? S_LBL() : cellStyle(t, z);
+        if (c.sum && typeof v === 'number') sums[i] = (sums[i] || 0) + v;
+        x += cx(col(i) + cur, v, s);
       });
-      x += '</row>';
+      rowsX += x + '</row>'; cur++;
     });
-    return x + '</sheetData></worksheet>';
+    var lastData = cur - 1;
+    if (!sh.rows.length) { rowsX += '<row r="' + cur + '" ht="22" customHeight="1">' + cols.map(function (c, i) { return cx(col(i) + cur, i === 0 ? 'No records' : null, cellStyle('text', false)); }).join('') + '</row>'; merges.push('A' + cur + ':' + last + cur); cur++; lastData = cur - 1; }
+    var hasSum = cols.some(function (c) { return c.sum; });
+    if (hasSum && sh.rows.length) {
+      var tr = cur + 0; rowsX += '<row r="' + tr + '" ht="22" customHeight="1">';
+      cols.forEach(function (c, i) {
+        var a = col(i) + tr;
+        if (c.sum) { rowsX += '<c r="' + a + '" s="' + totStyle(c.t) + '"><f>SUBTOTAL(109,' + col(i) + first + ':' + col(i) + lastData + ')</f><v>' + (Math.round((sums[i] || 0) * 100) / 100) + '</v></c>'; }
+        else rowsX += cx(a, i === 0 ? 'TOTAL' : null, totStyle('text'));
+      });
+      rowsX += '</row>'; cur++;
+    }
+    var colsX = '<cols>' + cols.map(function (c, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + (c.w || 14) + '" customWidth="1"/>'; }).join('') + '</cols>';
+    var pane = '<pane ' + (sh.freezeCol ? 'xSplit="' + sh.freezeCol + '" ' : '') + 'ySplit="' + (summary ? 2 : hdr) + '" topLeftCell="' + (sh.freezeCol ? col(sh.freezeCol) : 'A') + ((summary ? 2 : hdr) + 1) + '" activePane="' + (sh.freezeCol ? 'bottomRight' : 'bottomLeft') + '" state="frozen"/>';
+    var af = (!summary && sh.rows.length) ? '<autoFilter ref="A' + hdr + ':' + last + lastData + '"/>' : '';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><tabColor rgb="FF' + (sh.tab || '2E5C9A') + '"/><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">' + pane + '</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>' + colsX + '<sheetData>' + rowsX + '</sheetData>' + af + '<mergeCells count="' + merges.length + '">' + merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join('') + '</mergeCells><pageMargins left="0.4" right="0.4" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L' + xe(labTitle()) + '&amp;C&amp;A&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter></worksheet>';
   }
   function buildXlsx(sheets) {
     var used = {}, names = sheets.map(function (s) { var n = String(s.name).replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31) || 'Sheet', b = n, i = 2; while (used[n.toLowerCase()]) n = b.slice(0, 28) + ' ' + (i++); used[n.toLowerCase()] = 1; return n; });
+    var xmls = sheets.map(sheetXml);
     var f = [];
-    f.push({ name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>' });
-    f.push({ name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' });
-    f.push({ name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + names.map(function (n, i) { return '<sheet name="' + xe(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>' });
+    f.push({ name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' + sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>' });
+    f.push({ name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>' });
+    f.push({ name: 'docProps/core.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + xe(labTitle()) + '</dc:title><dc:creator>Cnet_Lab_sys</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + new Date().toISOString().replace(/\.\d+Z$/, 'Z') + '</dcterms:created></cp:coreProperties>' });
+    f.push({ name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>' + names.map(function (n, i) { return '<sheet name="' + xe(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>' });
     f.push({ name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' });
-    f.push({ name: 'xl/styles.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDE8F5"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' });
-    sheets.forEach(function (s, i) { f.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(s.rows) }); });
+    f.push({ name: 'xl/styles.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + NUMFMTS + '<fonts count="' + FONTS.length + '">' + FONTS.join('') + '</fonts><fills count="' + FILLS.length + '">' + FILLS.join('') + '</fills><borders count="' + BORDERS.length + '">' + BORDERS.join('') + '</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="' + XF.length + '">' + XF.join('') + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' });
+    xmls.forEach(function (x, i) { f.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: x }); });
     return zip(f);
   }
   function save(blob, name) { var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); URL.revokeObjectURL(u); }, 1500); }
-  function g(n) { try { var v = (0, eval)('typeof ' + n + ' !== "undefined" ? ' + n + ' : undefined'); return v; } catch (e) { return undefined; } }
-  function cell(v) { if (v === null || v === undefined) return ''; if (typeof v === 'object') { try { return JSON.stringify(v); } catch (e) { return ''; } } if (typeof v === 'boolean') return v ? 'Yes' : 'No'; return v; }
-  function generic(name, arr, skip) {
-    if (!Array.isArray(arr) || !arr.length) return null;
-    var keys = [], seen = {};
-    arr.forEach(function (o) { if (o && typeof o === 'object') Object.keys(o).forEach(function (k) { if (!seen[k] && !(skip && skip.indexOf(k) >= 0)) { seen[k] = 1; keys.push(k); } }); });
-    if (!keys.length) return null;
-    return { name: name, rows: [keys].concat(arr.map(function (o) { return keys.map(function (k) { return cell(o && o[k]); }); })) };
-  }
-  function ordersSheet() {
-    var rows = [['Job No', 'Received', 'Delivery', 'Customer / Clinic', 'Dentist', 'Patient', 'Category', 'Units', 'Work', 'Technician', 'Status', 'Mark', 'Urgent']];
-    orders.slice().sort(function (a, b) { return String(joROrderDate(a)).localeCompare(String(joROrderDate(b))); }).forEach(function (o) {
-      var rs = o.restorations || {}, w = REST_TYPES.filter(function (rt) { return rs[rt.key] && rs[rt.key].selected; }).map(function (rt) { return rt.label + ' x' + joRestUnits(rs[rt.key]); }).join('; ');
-      rows.push([o.jobOrderNumber || '', joROrderDate(o) || '', o.deliveryDate || '', o.clinicHospital || '', o.dentist || '', o.patientName || '', o.applianceType || 'fixed', Number(o.totalUnits) || 0, w, o.assignedTech ? getTechName(o.assignedTech) : '', o.status || '', o.caseFlag ? o.caseFlag.type : '', o.urgent ? 'Yes' : '']);
+
+  /* ---------- data helpers ---------- */
+  function g(n) { try { return (0, eval)('typeof ' + n + ' !== "undefined" ? ' + n + ' : undefined'); } catch (e) { return undefined; } }
+  function arr(n) { var v = g(n); return Array.isArray(v) ? v : []; }
+  function num(v) { return Number(v) || 0; }
+  function r2(v) { return Math.round(num(v) * 100) / 100; }
+  var CAT = { fixed: 'Fixed Appliances', removable: 'Removable Appliances', ortho: 'Ortho Work' };
+  function oDate(o) { return joROrderDate(o); }
+  function flagsOf(rt, r) { var a = []; if (rt.veneer) { if (r.veneerE) a.push('E'); if (r.veneerF) a.push('F'); if (r.veneerPF) a.push('PF'); } else { if (r.f) a.push('F'); if (r.e) a.push('E'); if (r.z) a.push('Z'); if (r.m) a.push('M'); } return a.join(' '); }
+  function restList(o) { var rs = o.restorations || {}; return REST_TYPES.filter(function (rt) { return rs[rt.key] && rs[rt.key].selected; }).map(function (rt) { var r = rs[rt.key]; return { label: rt.label, units: joRestUnits(r), flags: flagsOf(rt, r), teeth: (r.teeth || []).join(', ') }; }); }
+  function custKey(o) { return String(o.clinicHospital || '').trim().toLowerCase(); }
+  function techName(u) { try { return u ? getTechName(u) : ''; } catch (e) { return u || ''; } }
+
+  /* ---------- sheets ---------- */
+  var JO_SUB = 'All job orders';
+  function shOrders() {
+    var os = arr('orders').slice().sort(function (a, b) { return String(oDate(a)).localeCompare(String(oDate(b))) || String(a.jobOrderNumber).localeCompare(String(b.jobOrderNumber)); });
+    var invByOrder = {}; arr('invoices').forEach(function (v) { if (v.orderId) invByOrder[v.orderId] = v.invoiceNo; });
+    var cols = [{ h: 'Job Order No', w: 17 }, { h: 'Tray No', w: 9, t: 'center' }, { h: 'Received', w: 13, t: 'date' }, { h: 'Delivery Date', w: 13, t: 'date' }, { h: 'Status', w: 13, t: 'center' }, { h: 'Category', w: 20 }, { h: 'Clinic / Hospital', w: 28 }, { h: 'Dentist', w: 20 }, { h: 'Patient', w: 22 }, { h: 'Age', w: 6, t: 'center' }, { h: 'Gender', w: 9, t: 'center' }, { h: 'Technician', w: 22 }, { h: 'Total Units', w: 9, t: 'int', sum: 1 }, { h: 'Restorations (units · flags · teeth)', w: 48, t: 'wrap' }, { h: 'Shade', w: 8, t: 'center' }, { h: 'ND Shade', w: 9, t: 'center' }, { h: 'Ingot', w: 12 }, { h: 'VD (mm)', w: 9, t: 'center' }, { h: 'Try-in', w: 7, t: 'center' }, { h: 'Core', w: 7, t: 'center' }, { h: 'Photo', w: 7, t: 'center' }, { h: 'Abutment Request', w: 24, t: 'wrap' }, { h: 'Technician Comments', w: 34, t: 'wrap' }, { h: 'Urgent', w: 8, t: 'center' }, { h: 'Redo / Cancelled', w: 14, t: 'center' }, { h: 'Remake Of', w: 16 }, { h: 'Remake Reason', w: 24, t: 'wrap' }, { h: 'Invoice No', w: 16 }, { h: 'Created At', w: 18, t: 'dt' }, { h: 'Created By', w: 14 }];
+    var rows = os.map(function (o) {
+      var rl = restList(o).map(function (x) { return x.label + ' ×' + x.units + (x.flags ? ' [' + x.flags + ']' : '') + (x.teeth ? ' (' + x.teeth + ')' : ''); }).join('\n');
+      return [o.jobOrderNumber, o.trayNumber, oDate(o), o.deliveryDate, o.status, CAT[o.applianceType || 'fixed'] || o.applianceType, o.clinicHospital, o.dentist, o.patientName, o.age, o.gender, techName(o.assignedTech), num(o.totalUnits), rl, o.shade, o.ndShade, o.ingot, o.vdMm, o.tryIn ? 'Yes' : '', o.core ? 'Yes' : '', o.photoYes ? 'Yes' : '', o.abutmentRequest, o.technicianComments, o.urgent ? 'Yes' : '', o.caseFlag ? o.caseFlag.type : '', o.remakeOfNumber, o.remakeReason, invByOrder[o.id] || '', o.createdAt, o.createdBy];
     });
-    return { name: 'Job Orders', rows: rows };
+    return { name: 'Job Orders', title: 'Job Orders', sub: rows.length + ' job orders', cols: cols, rows: rows, freezeCol: 1, tab: '2E5C9A' };
   }
-  function labName() { return String((acctCfg && acctCfg.labName) || 'Lab').replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30) || 'Lab'; }
+  function shOrderItems() {
+    var rows = []; arr('orders').slice().sort(function (a, b) { return String(oDate(a)).localeCompare(String(oDate(b))); }).forEach(function (o) {
+      restList(o).forEach(function (x) { rows.push([o.jobOrderNumber, oDate(o), o.clinicHospital, o.dentist, o.patientName, CAT[o.applianceType || 'fixed'], x.label, x.units, x.flags, x.teeth, o.shade, o.status]); });
+    });
+    return { name: 'Job Order Items', title: 'Job Order Items (one line per restoration)', sub: rows.length + ' lines', cols: [{ h: 'Job Order No', w: 17 }, { h: 'Received', w: 13, t: 'date' }, { h: 'Clinic / Hospital', w: 28 }, { h: 'Dentist', w: 20 }, { h: 'Patient', w: 22 }, { h: 'Category', w: 20 }, { h: 'Restoration', w: 22 }, { h: 'Units', w: 8, t: 'int', sum: 1 }, { h: 'Flags', w: 10, t: 'center' }, { h: 'Teeth', w: 24 }, { h: 'Shade', w: 8, t: 'center' }, { h: 'Order Status', w: 13, t: 'center' }], rows: rows, freezeCol: 1, tab: '2E5C9A' };
+  }
+  function shOrderLog() {
+    var rows = []; arr('orders').forEach(function (o) {
+      (o.history || []).forEach(function (h) { rows.push([o.jobOrderNumber, o.patientName, h.at, h.by, 'Event', h.text]); });
+      (o.techNotes || []).forEach(function (h) { rows.push([o.jobOrderNumber, o.patientName, h.at, h.by, 'Technician note', h.text]); });
+    });
+    rows.sort(function (a, b) { return String(a[2]).localeCompare(String(b[2])); });
+    return { name: 'Job Order Log', title: 'Job Order History & Technician Notes', sub: rows.length + ' entries', cols: [{ h: 'Job Order No', w: 17 }, { h: 'Patient', w: 22 }, { h: 'Date / Time', w: 18, t: 'dt' }, { h: 'By', w: 18 }, { h: 'Type', w: 16, t: 'center' }, { h: 'Details', w: 70, t: 'wrap' }], rows: rows, tab: '2E5C9A' };
+  }
+  function invCalc(v) { try { return calcInvoiceTotals(v); } catch (e) { return { subtotal: 0, discount: 0, taxable: 0, vatRate: 0, vatAmt: 0, grandTotal: 0, paid: 0, credited: 0, balance: 0, status: '' }; } }
+  function shInvoices() {
+    var rows = arr('invoices').slice().sort(function (a, b) { return String(a.issueDate).localeCompare(String(b.issueDate)); }).map(function (v) { var c = invCalc(v); return [v.invoiceNo, v.jobOrderNumber, v.issueDate, v.dueDate, v.clinicHospital, v.dentist, v.patientName, v.clinicTrn, c.subtotal, c.discount, c.taxable, c.vatRate, c.vatAmt, c.grandTotal, c.paid, c.credited, c.balance, c.status]; });
+    return { name: 'Invoices', title: 'Sales Invoices (AED)', sub: rows.length + ' invoices', cols: [{ h: 'Invoice No', w: 17 }, { h: 'Job Order No', w: 17 }, { h: 'Issue Date', w: 13, t: 'date' }, { h: 'Due Date', w: 13, t: 'date' }, { h: 'Clinic / Hospital', w: 28 }, { h: 'Dentist', w: 20 }, { h: 'Patient', w: 22 }, { h: 'Customer TRN', w: 18 }, { h: 'Subtotal', w: 13, t: 'money', sum: 1 }, { h: 'Discount', w: 12, t: 'money', sum: 1 }, { h: 'Taxable Amount', w: 14, t: 'money', sum: 1 }, { h: 'VAT %', w: 8, t: 'pct' }, { h: 'VAT Amount', w: 12, t: 'money', sum: 1 }, { h: 'Total (AED)', w: 14, t: 'money', sum: 1 }, { h: 'Paid', w: 13, t: 'money', sum: 1 }, { h: 'Credit Notes', w: 13, t: 'money', sum: 1 }, { h: 'Balance', w: 13, t: 'money', sum: 1 }, { h: 'Status', w: 12, t: 'center' }], rows: rows, freezeCol: 1, tab: '1B8E6B' };
+  }
+  function shInvItems() {
+    var rows = []; arr('invoices').forEach(function (v) { (v.items || []).forEach(function (it) { var q = num(it.qty), p = num(it.unitPrice), d = num(it.disc); rows.push([v.invoiceNo, v.issueDate, v.clinicHospital, it.desc, q, p, d, r2(q * p - d)]); }); });
+    return { name: 'Invoice Items', title: 'Invoice Line Items (AED)', sub: rows.length + ' lines', cols: [{ h: 'Invoice No', w: 17 }, { h: 'Issue Date', w: 13, t: 'date' }, { h: 'Clinic / Hospital', w: 28 }, { h: 'Description', w: 44, t: 'wrap' }, { h: 'Qty', w: 8, t: 'int', sum: 1 }, { h: 'Unit Price', w: 13, t: 'money' }, { h: 'Line Discount', w: 13, t: 'money', sum: 1 }, { h: 'Line Total', w: 14, t: 'money', sum: 1 }], rows: rows, freezeCol: 1, tab: '1B8E6B' };
+  }
+  function shPayments() {
+    var rows = []; arr('invoices').forEach(function (v) { (v.payments || []).forEach(function (p) { rows.push([p.date, v.invoiceNo, v.clinicHospital, p.method, p.ref, num(p.amount)]); }); });
+    rows.sort(function (a, b) { return String(a[0]).localeCompare(String(b[0])); });
+    return { name: 'Payments Received', title: 'Payments Received (AED)', sub: rows.length + ' payments', cols: [{ h: 'Payment Date', w: 14, t: 'date' }, { h: 'Invoice No', w: 17 }, { h: 'Clinic / Hospital', w: 28 }, { h: 'Method', w: 16 }, { h: 'Reference', w: 20 }, { h: 'Amount (AED)', w: 15, t: 'money', sum: 1 }], rows: rows, tab: '1B8E6B' };
+  }
+  function shCredits() {
+    var rows = arr('creditNotes').map(function (c) { return [c.creditNo, c.date, c.invoiceNo, c.customer, c.reason, num(c.amount), c.status]; });
+    return { name: 'Credit Notes', title: 'Credit Notes (AED)', sub: rows.length + ' credit notes', cols: [{ h: 'Credit Note No', w: 18 }, { h: 'Date', w: 13, t: 'date' }, { h: 'Invoice No', w: 17 }, { h: 'Customer', w: 28 }, { h: 'Reason', w: 40, t: 'wrap' }, { h: 'Amount (AED)', w: 15, t: 'money', sum: 1 }, { h: 'Status', w: 11, t: 'center' }], rows: rows, tab: '1B8E6B' };
+  }
+  function catName(c) { try { return t(c); } catch (e) { return c; } }
+  function shExpenses() {
+    var rows = arr('expenses').slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }).map(function (e) { var n = num(e.netAmount), vr = num(e.vatRate), va = r2(n * vr / 100); return [e.date, e.supplier, e.supplierTrn, catName(e.category), e.method, n, vr, va, r2(n + va), e.notes]; });
+    return { name: 'Expenses', title: 'Expenses (AED)', sub: rows.length + ' expenses', cols: [{ h: 'Date', w: 13, t: 'date' }, { h: 'Supplier', w: 30 }, { h: 'Supplier TRN', w: 18 }, { h: 'Category', w: 22 }, { h: 'Payment Method', w: 16 }, { h: 'Net Amount', w: 14, t: 'money', sum: 1 }, { h: 'VAT %', w: 8, t: 'pct' }, { h: 'Input VAT', w: 13, t: 'money', sum: 1 }, { h: 'Total (AED)', w: 15, t: 'money', sum: 1 }, { h: 'Notes', w: 40, t: 'wrap' }], rows: rows, tab: 'C0562B' };
+  }
+  function shRecurring() {
+    var rows = arr('recurringExpenses').map(function (r) { var n = num(r.netAmount), vr = num(r.vatRate); return [r.name, r.supplier, catName(r.category), r.dayOfMonth, n, vr, r2(n * (1 + vr / 100)), r.active === false ? 'Paused' : 'Active', r.lastPostedYm]; });
+    return { name: 'Recurring Expenses', title: 'Recurring Expense Templates (AED)', sub: rows.length + ' templates', cols: [{ h: 'Template', w: 26 }, { h: 'Supplier', w: 26 }, { h: 'Category', w: 20 }, { h: 'Day of Month', w: 12, t: 'center' }, { h: 'Net Amount', w: 14, t: 'money' }, { h: 'VAT %', w: 8, t: 'pct' }, { h: 'Total (AED)', w: 14, t: 'money' }, { h: 'Status', w: 10, t: 'center' }, { h: 'Last Posted', w: 12, t: 'center' }], rows: rows, tab: 'C0562B' };
+  }
+  function shCustomers() {
+    var os = arr('orders'), ivs = arr('invoices');
+    var rows = arr('customers').slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); }).map(function (c) {
+      var k = String(c.clinic || c.name || '').trim().toLowerCase(), n = String(c.name || '').trim().toLowerCase();
+      var mo = os.filter(function (o) { var ck = custKey(o); return ck && (ck === k || ck === n); }), mi = ivs.filter(function (v) { var ck = String(v.clinicHospital || '').trim().toLowerCase(); return ck && (ck === k || ck === n); });
+      var tot = 0, bal = 0; mi.forEach(function (v) { var x = invCalc(v); tot += x.grandTotal; bal += x.balance; });
+      return [c.name, c.clinic, c.phone, c.email, c.notes, mo.length, mo.reduce(function (s, o) { return s + num(o.totalUnits); }, 0), mi.length, r2(tot), r2(bal), c.createdAt];
+    });
+    return { name: 'Customers', title: 'Customers (Clinics & Dentists)', sub: rows.length + ' customers', cols: [{ h: 'Customer / Dentist', w: 26 }, { h: 'Clinic / Hospital', w: 28 }, { h: 'Phone', w: 16 }, { h: 'Email', w: 26 }, { h: 'Notes', w: 30, t: 'wrap' }, { h: 'Job Orders', w: 10, t: 'int', sum: 1 }, { h: 'Units', w: 8, t: 'int', sum: 1 }, { h: 'Invoices', w: 9, t: 'int', sum: 1 }, { h: 'Total Invoiced', w: 15, t: 'money', sum: 1 }, { h: 'Balance Due', w: 14, t: 'money', sum: 1 }, { h: 'Added On', w: 13, t: 'date' }], rows: rows, freezeCol: 1, tab: '7B4FA3' };
+  }
+  function shEmployees() {
+    var rows = arr('employees').map(function (e) { return [e.name, e.role, e.joinDate, num(e.basicSalary), e.phone, e.idNo, e.status]; });
+    return { name: 'Employees', title: 'Employees', sub: rows.length + ' employees', cols: [{ h: 'Name', w: 26 }, { h: 'Job Role', w: 22 }, { h: 'Join Date', w: 13, t: 'date' }, { h: 'Basic Salary (AED)', w: 16, t: 'money', sum: 1 }, { h: 'Phone', w: 16 }, { h: 'ID No', w: 20 }, { h: 'Status', w: 11, t: 'center' }], rows: rows, tab: '7B4FA3' };
+  }
+  function empName(id) { var e = arr('employees').filter(function (x) { return x.id === id; })[0]; return e ? e.name : ''; }
+  function shEmpTxns() {
+    var rows = arr('empTxns').slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }).map(function (x) { return [x.date, x.month, empName(x.empId), x.type, num(x.amount), x.notes]; });
+    return { name: 'Employee Transactions', title: 'Employee Advances, Loans & Other Transactions (AED)', sub: rows.length + ' transactions', cols: [{ h: 'Date', w: 13, t: 'date' }, { h: 'Month', w: 10, t: 'center' }, { h: 'Employee', w: 26 }, { h: 'Type', w: 16, t: 'center' }, { h: 'Amount (AED)', w: 15, t: 'money', sum: 1 }, { h: 'Notes', w: 40, t: 'wrap' }], rows: rows, tab: '7B4FA3' };
+  }
+  function shSalary() {
+    var rows = []; arr('salarySheets').slice().sort(function (a, b) { return String(a.month).localeCompare(String(b.month)); }).forEach(function (s) { (s.rows || []).forEach(function (r) { rows.push([s.month, r.name, r.role, num(r.basic), num(r.allowance), num(r.advanceDeduct), num(r.loanDeduct), num(r.otherDeduct), num(r.net)]); }); });
+    return { name: 'Salary Sheets', title: 'Monthly Salary Sheets (AED)', sub: rows.length + ' salary lines', cols: [{ h: 'Month', w: 10, t: 'center' }, { h: 'Employee', w: 26 }, { h: 'Job Role', w: 20 }, { h: 'Basic', w: 13, t: 'money', sum: 1 }, { h: 'Allowance', w: 13, t: 'money', sum: 1 }, { h: 'Advance Deduction', w: 15, t: 'money', sum: 1 }, { h: 'Loan Deduction', w: 15, t: 'money', sum: 1 }, { h: 'Other Deduction', w: 15, t: 'money', sum: 1 }, { h: 'Net Pay', w: 14, t: 'money', sum: 1 }], rows: rows, tab: '7B4FA3' };
+  }
+  function shInventory() {
+    var rows = arr('inventory').map(function (i) { var q = num(i.qty), c = num(i.unitCost); return [i.name, i.sku, i.unit, q, num(i.minQty), c, r2(q * c), q <= num(i.minQty) ? 'LOW' : 'OK']; });
+    return { name: 'Inventory', title: 'Inventory / Stock (AED)', sub: rows.length + ' items', cols: [{ h: 'Item', w: 30 }, { h: 'SKU', w: 14 }, { h: 'Unit', w: 8, t: 'center' }, { h: 'Qty On Hand', w: 12, t: 'int' }, { h: 'Min Qty', w: 10, t: 'int' }, { h: 'Unit Cost', w: 13, t: 'money' }, { h: 'Stock Value', w: 15, t: 'money', sum: 1 }, { h: 'Level', w: 9, t: 'center' }], rows: rows, tab: 'B7791F' };
+  }
+  function shStockMoves() {
+    var rows = arr('stockMoves').slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }).map(function (m) { return [m.date, m.ref, m.type === 'in' ? 'Stock In' : m.type === 'return' ? 'Return' : m.type, m.itemName, m.unit, num(m.qty), num(m.unitCost), m.net !== undefined ? num(m.net) : r2(num(m.qty) * num(m.unitCost)), m.supplier]; });
+    return { name: 'Stock Movements', title: 'Stock Movements (AED)', sub: rows.length + ' movements', cols: [{ h: 'Date', w: 13, t: 'date' }, { h: 'Reference', w: 18 }, { h: 'Type', w: 12, t: 'center' }, { h: 'Item', w: 28 }, { h: 'Unit', w: 8, t: 'center' }, { h: 'Qty', w: 10, t: 'int' }, { h: 'Unit Cost', w: 13, t: 'money' }, { h: 'Value (AED)', w: 14, t: 'money', sum: 1 }, { h: 'Supplier', w: 26 }], rows: rows, tab: 'B7791F' };
+  }
+  function shCashAccts() {
+    var tx = arr('cashTxns');
+    var rows = arr('cashAccounts').map(function (a) { var inn = 0, out = 0; tx.forEach(function (x) { if (x.accountId === a.id) { if (x.dir === 'in') inn += num(x.amount); else out += num(x.amount); } }); return [a.name, a.type === 'bank' ? 'Bank' : 'Cash', num(a.opening), r2(inn), r2(out), r2(num(a.opening) + inn - out)]; });
+    return { name: 'Cash & Bank Accounts', title: 'Cash & Bank Accounts (AED) — manual transactions only', sub: rows.length + ' accounts', cols: [{ h: 'Account', w: 28 }, { h: 'Type', w: 10, t: 'center' }, { h: 'Opening Balance', w: 16, t: 'money', sum: 1 }, { h: 'Money In', w: 15, t: 'money', sum: 1 }, { h: 'Money Out', w: 15, t: 'money', sum: 1 }, { h: 'Balance', w: 16, t: 'money', sum: 1 }], rows: rows, tab: 'B7791F' };
+  }
+  function shCashTxns() {
+    var an = {}; arr('cashAccounts').forEach(function (a) { an[a.id] = a.name; });
+    var rows = arr('cashTxns').slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }).map(function (x) { return [x.date, an[x.accountId] || x.accountId, x.dir === 'in' ? 'In' : 'Out', num(x.amount), x.notes]; });
+    return { name: 'Cash & Bank Transactions', title: 'Cash & Bank Transactions (AED)', sub: rows.length + ' transactions', cols: [{ h: 'Date', w: 13, t: 'date' }, { h: 'Account', w: 28 }, { h: 'Direction', w: 11, t: 'center' }, { h: 'Amount (AED)', w: 15, t: 'money', sum: 1 }, { h: 'Notes', w: 44, t: 'wrap' }], rows: rows, tab: 'B7791F' };
+  }
+  function shBankRecon() {
+    var rows = arr('bankReconEntries').filter(function (x) { return x.type === 'line'; }).map(function (x) { return [x.date, x.desc, x.dir === 'in' ? 'In' : 'Out', num(x.amount), x.matched ? 'Matched' : 'Unmatched']; });
+    return { name: 'Bank Reconciliation', title: 'Bank Reconciliation Lines (AED)', sub: rows.length + ' lines', cols: [{ h: 'Date', w: 13, t: 'date' }, { h: 'Description', w: 44, t: 'wrap' }, { h: 'Direction', w: 11, t: 'center' }, { h: 'Amount (AED)', w: 15, t: 'money', sum: 1 }, { h: 'Status', w: 12, t: 'center' }], rows: rows, tab: 'B7791F' };
+  }
+  function shCaseCosts() {
+    var cc = g('caseCosts') || {}, rows = [];
+    arr('orders').forEach(function (o) { var c = cc[o.id]; if (!c) return; var m = num(c.material), l = num(c.labour), x = num(c.outsourcing); rows.push([o.jobOrderNumber, oDate(o), o.clinicHospital, o.patientName, m, l, x, r2(m + l + x)]); });
+    return { name: 'Case Costs', title: 'Case Costing (AED)', sub: rows.length + ' costed cases', cols: [{ h: 'Job Order No', w: 17 }, { h: 'Received', w: 13, t: 'date' }, { h: 'Clinic / Hospital', w: 28 }, { h: 'Patient', w: 22 }, { h: 'Material', w: 13, t: 'money', sum: 1 }, { h: 'Labour', w: 13, t: 'money', sum: 1 }, { h: 'Outsourcing', w: 13, t: 'money', sum: 1 }, { h: 'Total Cost', w: 14, t: 'money', sum: 1 }], rows: rows, tab: 'B7791F' };
+  }
+  function shUsers() {
+    var rows = arr('users').map(function (u) { return [u.username, u.name, u.role, u.approved === false ? 'Waiting approval' : 'Approved', u.whatsapp || u.phone, u.clinic, u.createdAt]; });
+    return { name: 'Users', title: 'System Users (passwords are never exported)', sub: rows.length + ' users', cols: [{ h: 'Username', w: 20 }, { h: 'Name', w: 26 }, { h: 'Role', w: 14, t: 'center' }, { h: 'Approval', w: 16, t: 'center' }, { h: 'Phone / WhatsApp', w: 18 }, { h: 'Clinic', w: 26 }, { h: 'Registered', w: 18, t: 'dt' }], rows: rows, tab: '596275' };
+  }
+  function shAudit() {
+    var rows = arr('auditLog').map(function (a) { return [a.at, a.user, a.action, a.detail]; });
+    return { name: 'Audit Log', title: 'Audit Log', sub: rows.length + ' entries', cols: [{ h: 'Date / Time', w: 18, t: 'dt' }, { h: 'User', w: 20 }, { h: 'Action', w: 26 }, { h: 'Details', w: 60, t: 'wrap' }], rows: rows, tab: '596275' };
+  }
+  function shSettings() {
+    var a = g('acctCfg') || {}, rows = []; Object.keys(a).forEach(function (k) { if (k === 'logoData' || /pass|pwd/i.test(k)) return; var v = a[k]; if (v === null || v === undefined || v === '') return; rows.push([k.replace(/([A-Z])/g, ' $1').replace(/^./, function (c) { return c.toUpperCase(); }), typeof v === 'object' ? JSON.stringify(v) : v]); });
+    return { name: 'Company Settings', title: 'Company Settings', sub: 'Laboratory profile & accounting settings', cols: [{ h: 'Setting', w: 30 }, { h: 'Value', w: 60, t: 'wrap' }], rows: rows, tab: '596275' };
+  }
+
+  /* ---------- summary ---------- */
+  function shSummary(list, full) {
+    var os = arr('orders'), st = {}, units = 0;
+    os.forEach(function (o) { st[o.status || '—'] = (st[o.status || '—'] || 0) + 1; units += num(o.totalUnits); });
+    var a = g('acctCfg') || {}, I = function (v) { return { v: v, t: 'int' }; }, M = function (v) { return { v: v, t: 'money' }; };
+    var rows = [{ section: 'Laboratory' }, ['Laboratory name', labTitle(), ''], ['Laboratory code', (function () { try { return coMyCode(); } catch (e) { return ''; } })(), 'Technicians & doctors register with this code'], ['TRN', a.trn || '', ''], ['Exported by', who(), stamp()], ['App version', (typeof APP_VERSION !== 'undefined' ? APP_VERSION : ''), 'Cnet_Lab_sys'], { section: 'Job orders' }, ['Total job orders', I(os.length), ''], ['Total units', I(units), '']];
+    Object.keys(st).sort().forEach(function (k) { rows.push(['   ' + k, I(st[k]), '']); });
+    rows.push(['Urgent cases', I(os.filter(function (o) { return o.urgent; }).length), '']);
+    rows.push(['Redo / cancelled cases', I(os.filter(function (o) { return o.caseFlag; }).length), '']);
+    if (full) {
+      var tg = 0, tp = 0, tb = 0, tv = 0, ivs = arr('invoices'); ivs.forEach(function (v) { var c = invCalc(v); tg += c.grandTotal; tp += c.paid; tb += c.balance; tv += c.vatAmt; });
+      var en = 0, ev = 0; arr('expenses').forEach(function (e) { var n = num(e.netAmount); en += n; ev += n * num(e.vatRate) / 100; });
+      rows.push({ section: 'Sales & collections (AED)' }, ['Invoices issued', I(ivs.length), ''], ['Total invoiced (incl. VAT)', M(r2(tg)), ''], ['Output VAT', M(r2(tv)), ''], ['Total paid', M(r2(tp)), ''], ['Outstanding balance', M(r2(tb)), '']);
+      rows.push({ section: 'Expenses (AED)' }, ['Expenses recorded', I(arr('expenses').length), ''], ['Total net', M(r2(en)), ''], ['Input VAT', M(r2(ev)), ''], ['Total incl. VAT', M(r2(en + ev)), '']);
+      rows.push({ section: 'People' }, ['Customers', I(arr('customers').length), ''], ['Employees', I(arr('employees').length), ''], ['System users', I(arr('users').length), '']);
+    }
+    rows.push({ section: 'Sheets in this workbook' });
+    list.forEach(function (s, i) { rows.push([(i + 1) + '.  ' + s.name, I(s.rows.length), s.title]); });
+    return { name: 'Summary', title: (full ? 'Company Data Export' : 'Job Orders Export') + ' — ' + labTitle(), sub: full ? 'Complete laboratory database' : 'All job orders', summary: true, cols: [{ h: 'Item', w: 38 }, { h: 'Value', w: 26, t: 'text' }, { h: 'Details', w: 56, t: 'wrap' }], rows: rows, tab: '1F3A6E' };
+  }
+
+  function labName() { return String((g('acctCfg') || {}).labName || 'Lab').replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30) || 'Lab'; }
+  function today() { return getTodayStr(); }
   window.ownExportOrders = function () {
     if (!isSuper()) return;
-    save(buildXlsx([ordersSheet()]), 'JobOrders-' + labName() + '-' + getTodayStr() + '.xlsx');
-    try { pushAudit('export_orders_xlsx', String(orders.length)); } catch (e) {}
-    toast((lang === 'ar' ? 'تم تنزيل أوامر العمل: ' : 'Job orders downloaded: ') + orders.length);
+    var list = [shOrders(), shOrderItems(), shOrderLog()].filter(function (s, i) { return i === 0 || s.rows.length; });
+    save(buildXlsx([shSummary(list, false)].concat(list)), 'JobOrders-' + labName() + '-' + today() + '.xlsx');
+    try { pushAudit('export_orders_xlsx', String(arr('orders').length)); } catch (e) {}
+    toast((lang === 'ar' ? 'تم تنزيل أوامر العمل: ' : 'Job orders downloaded: ') + arr('orders').length);
   };
   window.ownExportAll = function () {
     if (!isSuper()) return;
-    var sh = [ordersSheet()];
-    [['Customers', 'customers'], ['Invoices', 'invoices'], ['Expenses', 'expenses'], ['Employees', 'employees'], ['Employee Txns', 'empTxns'], ['Salary Sheets', 'salarySheets'], ['Inventory', 'inventory'], ['Stock Moves', 'stockMoves'], ['Cash Accounts', 'cashAccounts'], ['Cash Txns', 'cashTxns'], ['Credit Notes', 'creditNotes'], ['Recurring Expenses', 'recurringExpenses'], ['Bank Recon', 'bankReconEntries'], ['Case Costs', 'caseCosts'], ['Users', 'users'], ['Audit', 'auditLog']].forEach(function (p) {
-      var s = generic(p[0], g(p[1]), p[0] === 'Users' ? ['password', 'pass', 'pwd'] : null); if (s) sh.push(s);
-    });
-    if (acctCfg && typeof acctCfg === 'object') { var kv = [['Setting', 'Value']]; Object.keys(acctCfg).forEach(function (k) { if (k !== 'logoData') kv.push([k, cell(acctCfg[k])]); }); sh.push({ name: 'Company Settings', rows: kv }); }
-    save(buildXlsx(sh), 'AllData-' + labName() + '-' + getTodayStr() + '.xlsx');
-    try { pushAudit('export_all_xlsx', String(sh.length) + ' sheets'); } catch (e) {}
+    var always = { 'Job Orders': 1, 'Invoices': 1, 'Expenses': 1, 'Customers': 1 };
+    var list = [shOrders(), shOrderItems(), shOrderLog(), shInvoices(), shInvItems(), shPayments(), shCredits(), shExpenses(), shRecurring(), shCustomers(), shEmployees(), shEmpTxns(), shSalary(), shInventory(), shStockMoves(), shCashAccts(), shCashTxns(), shBankRecon(), shCaseCosts(), shUsers(), shAudit(), shSettings()].filter(function (s) { return s.rows.length || always[s.name]; });
+    save(buildXlsx([shSummary(list, true)].concat(list)), 'AllData-' + labName() + '-' + today() + '.xlsx');
+    try { pushAudit('export_all_xlsx', list.length + ' sheets'); } catch (e) {}
     toast(lang === 'ar' ? 'تم تنزيل كل البيانات' : 'All data downloaded');
   };
   function cardHtml() {
     var ar = lang === 'ar';
-    return '<div id="own-export" class="section" style="background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 4px rgba(0,0,0,.07)"><div style="font-weight:800;margin-bottom:6px">📊 ' + (ar ? 'تنزيل البيانات (Excel)' : 'Download data (Excel)') + '</div><div style="font-size:12px;color:#555;margin-bottom:8px">' + (ar ? 'للمالك فقط: نزّل كل أوامر العمل أو كل بيانات هذا المختبر في ملف Excel.' : 'Owner only: download all job orders, or all data of this laboratory, as an Excel file.') + '</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="ownExportOrders()">📥 ' + (ar ? 'كل أوامر العمل (Excel)' : 'All job orders (Excel)') + '</button><button class="btn btn-outline btn-sm" onclick="ownExportAll()">🗄 ' + (ar ? 'كل البيانات (Excel)' : 'All company data (Excel)') + '</button></div></div>';
+    return '<div id="own-export" class="section" style="background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 4px rgba(0,0,0,.07)"><div style="font-weight:800;margin-bottom:6px">📊 ' + (ar ? 'تنزيل البيانات (Excel)' : 'Download data (Excel)') + '</div><div style="font-size:12px;color:#555;margin-bottom:8px">' + (ar ? 'للمالك فقط: ملف Excel احترافي بكل أوامر العمل أو بكل بيانات هذا المختبر (فواتير، مصروفات، عملاء، موظفون، مخزون، حسابات…) مع ورقة ملخص.' : 'Owner only: a professional Excel workbook with all job orders, or the complete database of this laboratory (invoices, expenses, customers, staff, stock, cash & bank…) with a summary sheet.') + '</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="ownExportOrders()">📥 ' + (ar ? 'كل أوامر العمل (Excel)' : 'All job orders (Excel)') + '</button><button class="btn btn-outline btn-sm" onclick="ownExportAll()">🗄 ' + (ar ? 'كل البيانات (Excel)' : 'All company data (Excel)') + '</button></div></div>';
   }
   var _jp = joPanel;
   joPanel = function (title, body) {
@@ -14394,7 +14605,6 @@ var USUB = null;
     try { if (isSuper()) { var b = document.getElementById('acct-body'); if (b && !document.getElementById('own-export')) { var c = document.createElement('div'); c.innerHTML = cardHtml(); var f = b.querySelector('.section'); if (f) f.insertAdjacentElement('afterend', c.firstChild); } } } catch (e) { console.error(e); }
     return r;
   };
-  window.__ownBuildXlsx = buildXlsx;
 })();
 </script>
 
