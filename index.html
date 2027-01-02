@@ -1496,7 +1496,13 @@ Storage.prototype.setItem = function (k, v) { return _lsSet.call(this, this === 
 Storage.prototype.removeItem = function (k) { return _lsDel.call(this, this === localStorage ? coKey(ACTIVE_CO, k) : k); };
 
 let lang = localStorage.getItem('danty_lang') || 'en';
-function t(key) { return (I18N[lang] && I18N[lang][key]) || (I18N.en[key]) || key; }
+/* v2.15: every registered laboratory's registrant is the "Owner" (only the original legacy lab keeps "Super Admin") */
+function ownerMode() { try { return !!ACTIVE_CO && !window.__DEV; } catch (e) { return false; } }
+function t(key) {
+  var v = (I18N[lang] && I18N[lang][key]) || (I18N.en[key]) || key;
+  if (typeof v === 'string' && ownerMode()) v = lang === 'ar' ? v.replace(/مشرف أعلى/g, 'المالك') : v.replace(/Super Admin/g, 'Owner');
+  return v;
+}
 
 function setLang(l) {
   lang = l;
@@ -1552,14 +1558,16 @@ const SUPER_ADMIN = SUPER_ADMIN_DEFAULT; // kept for compatibility; use getSuper
 function getSuperCred() {
   try {
     const raw = localStorage.getItem(STORAGE_SUPER_CRED);
-    if (!raw) return { ...SUPER_ADMIN_DEFAULT };
+    /* v2.15: a registered laboratory never falls back to the original lab's (SHIRAN) details */
+    const reg = !!ACTIVE_CO;
+    if (!raw) return reg ? { username: '', password: '', role: 'superadmin', name: '', whatsapp: '', photo: '' } : { ...SUPER_ADMIN_DEFAULT };
     const p = JSON.parse(raw);
     return {
-      username: (p.username || SUPER_ADMIN_DEFAULT.username).trim(),
-      password: p.password || SUPER_ADMIN_DEFAULT.password,
+      username: (p.username || (reg ? '' : SUPER_ADMIN_DEFAULT.username)).trim(),
+      password: p.password || (reg ? '' : SUPER_ADMIN_DEFAULT.password),
       role: 'superadmin',
-      name: p.name || SUPER_ADMIN_DEFAULT.name,
-      whatsapp: p.whatsapp || SUPER_ADMIN_DEFAULT.whatsapp,
+      name: p.name || (reg ? (p.username || '') : SUPER_ADMIN_DEFAULT.name),
+      whatsapp: p.whatsapp || (reg ? '' : SUPER_ADMIN_DEFAULT.whatsapp),
       photo: p.photo || ''
     };
   } catch (e) {
@@ -3856,7 +3864,7 @@ function renderUsers() {
 
   document.getElementById('users-body').innerHTML = `
     <div class="section"><div class="section-title">👑 ${t('superAdmin')}</div>
-      <div class="user-card"><div><div class="uname">SHIRAN</div><div class="urole">${t('superAdmin')}</div></div><span class="badge" style="background:#fce4ec;color:#c62828">${t('locked')}</span></div>
+      <div class="user-card"><div><div class="uname">${esc((getSuperCred().username || '').toUpperCase())}</div><div class="urole">${ownerMode() ? esc(getSuperCred().name || '') + ' · ' : ''}${t('superAdmin')}</div></div><span class="badge" style="background:#fce4ec;color:#c62828">${t('locked')}</span></div>
     </div>
 
     <div class="section"><div class="section-title">🛡️ ${t('admins')}</div>
@@ -6961,7 +6969,7 @@ function renderAcctSecurity() {
       <div class="info-row"><span class="lbl">Logged in</span><span class="val">${esc(currentUser?.name)} (${esc(currentUser?.role)})</span></div>
       <div class="info-row"><span class="lbl">Admin access</span><span class="val">${isAdmin() ? 'Yes' : 'No'}</span></div>
       <div class="info-row"><span class="lbl">Accountant access</span><span class="val">${canAccessAccounting() ? 'Yes' : 'No'}</span></div>
-      <p style="font-size:12px;color:var(--muted);margin:10px 0">Roles: Super Admin / Admin / Accountant / Technician — set in Users (Job Orders side).</p>
+      <p style="font-size:12px;color:var(--muted);margin:10px 0">Roles: ${ACTIVE_CO ? 'Owner' : 'Super Admin'} / Admin / Accountant / Technician — set in Users (Job Orders side).</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-primary btn-sm" onclick="exportFullBackup()">📥 Download Backup (JSON)</button>
         <button class="btn btn-outline btn-sm" onclick="document.getElementById('backup-import').click()">⬆ Restore Backup</button>
@@ -10891,7 +10899,7 @@ function renderCoReg() {
   coRegLogo = '';
   box.innerHTML = `
     <div style="font-weight:700;font-size:15px;margin-bottom:4px;text-align:center">🏢 ${L('Register your Laboratory', 'تسجيل مختبرك')}</div>
-    <div style="font-size:11px;color:var(--muted);text-align:center;margin-bottom:10px">${L('You become the Super Administrator of this laboratory and can create Admin / Accountant users.', 'ستصبح المدير العام لهذا المختبر ويمكنك إنشاء مستخدمين (مدير / محاسب).')}</div>
+    <div style="font-size:11px;color:var(--muted);text-align:center;margin-bottom:10px">${L('You become the Owner of this laboratory and can create Admin / Accountant users.', 'ستصبح مالك هذا المختبر ويمكنك إنشاء مستخدمين (مدير / محاسب).')}</div>
     <div id="cr-error" class="error-msg hidden"></div>
     <div class="form-group"><label>${L('Laboratory name', 'اسم المختبر')} *</label><input type="text" id="cr-name"/></div>
     <div class="form-group"><label>${L('Phone number', 'رقم الهاتف')} *</label><input type="tel" id="cr-phone"/></div>
@@ -10903,7 +10911,7 @@ function renderCoReg() {
     <div class="form-group"><label>${L('Company address', 'عنوان الشركة')} *</label><input type="text" id="cr-addr"/></div>
     <div class="form-group"><label>${L('Tax registration no. - TRN / VAT / GST (optional)', 'رقم التسجيل الضريبي (اختياري)')}</label><input type="text" id="cr-trn"/></div>
     <div class="form-group"><label>${L('Company logo (optional)', 'شعار الشركة (اختياري)')}</label><input type="file" accept="image/*" onchange="coRegPickLogo(event)"/><div id="cr-logo-prev" style="margin-top:6px"></div></div>
-    <div style="font-weight:700;font-size:13px;margin:10px 0 4px">👤 ${L('Super Administrator account', 'حساب المدير العام')}</div>
+    <div style="font-weight:700;font-size:13px;margin:10px 0 4px">👤 ${L('Owner account', 'حساب المالك')}</div>
     <div class="form-group"><label>${L('Full name', 'الاسم الكامل')} *</label><input type="text" id="cr-aname"/></div>
     <div class="form-group"><label>${L('Username', 'اسم المستخدم')} *</label><input type="text" id="cr-auser" autocomplete="off"/></div>
     <div class="form-group"><label>WhatsApp</label><input type="tel" id="cr-awa" placeholder="+971 5X XXX XXXX"/></div>
@@ -12564,7 +12572,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.14';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.15';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13884,7 +13892,7 @@ var USUB = null;
         KINDS.forEach(function (k) {
           var sec = secs[k[0]]; if (!sec) return; sec.classList.add('usub-hide'); sec.classList.remove('usub-show');
           var c = cnt(k[0]), d = document.createElement('div'); d.className = 'section usum'; d.setAttribute('data-usum', k[0]);
-          d.innerHTML = '<div><div class="us-t">' + k[1] + ' ' + (ar ? k[3] : k[2]) + '</div><div class="us-s">' + c.n + (ar ? ' مسجل' : ' registered') + (c.p ? ' · <span class="us-p">' + c.p + (ar ? ' بانتظار الموافقة' : ' waiting for approval') + '</span>' : '') + '</div></div><button class="btn btn-primary btn-sm" style="white-space:nowrap">' + (ar ? 'فتح ›' : 'Open ›') + '</button>';
+          d.innerHTML = '<div><div class="us-t">' + k[1] + ' ' + ((k[0] === 'super' && ownerMode()) ? (ar ? 'المالك' : 'Owner') : (ar ? k[3] : k[2])) + '</div><div class="us-s">' + c.n + (ar ? ' مسجل' : ' registered') + (c.p ? ' · <span class="us-p">' + c.p + (ar ? ' بانتظار الموافقة' : ' waiting for approval') + '</span>' : '') + '</div></div><button class="btn btn-primary btn-sm" style="white-space:nowrap">' + (ar ? 'فتح ›' : 'Open ›') + '</button>';
           d.querySelector('button').onclick = function () { USUB = k[0]; renderUsers(); };
           sec.parentNode.insertBefore(d, sec);
         });
