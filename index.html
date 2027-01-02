@@ -3864,7 +3864,7 @@ function renderUsers() {
 
   document.getElementById('users-body').innerHTML = `
     <div class="section"><div class="section-title">👑 ${t('superAdmin')}</div>
-      <div class="user-card"><div><div class="uname">${esc((getSuperCred().username || '').toUpperCase())}</div><div class="urole">${ownerMode() ? esc(getSuperCred().name || '') + ' · ' : ''}${t('superAdmin')}</div></div><span class="badge" style="background:#fce4ec;color:#c62828">${t('locked')}</span></div>
+      <div class="user-card owner-card"><div><div class="uname">${esc((getSuperCred().username || '').toUpperCase())}</div><div class="urole">${ownerMode() ? esc(getSuperCred().name || '') + ' · ' : ''}${t('superAdmin')}</div></div></div>
     </div>
 
     <div class="section"><div class="section-title">🛡️ ${t('admins')}</div>
@@ -7640,9 +7640,21 @@ function postDueRecurringExpenses() {
   renderAcctExpenses();
 }
 
+var EXP_BASE_CATS = ['catZirconia', 'catIngots', 'catAlloys', 'catImpression', 'catEquipment', 'catRent', 'catSalaries', 'catDelivery'];
+var EXP_CUSTOM_KEY = 'danty_exp_cats_v1';
+function expCustomCats() { try { var a = JSON.parse(localStorage.getItem(EXP_CUSTOM_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function expResolveCat(v) {
+  v = (v || '').trim(); if (!v) return '';
+  var low = v.toLowerCase(), all = EXP_BASE_CATS.concat(expCustomCats()), i;
+  for (i = 0; i < all.length; i++) { if (all[i].toLowerCase() === low || String(t(all[i])).toLowerCase() === low) return all[i]; }
+  for (i = 0; i < EXP_BASE_CATS.length; i++) { if (I18N.en[EXP_BASE_CATS[i]] && I18N.en[EXP_BASE_CATS[i]].toLowerCase() === low) return EXP_BASE_CATS[i]; }
+  var c = expCustomCats(); c.push(v);
+  try { localStorage.setItem(EXP_CUSTOM_KEY, JSON.stringify(c)); } catch (e) {}
+  return v;
+}
 function renderAcctExpenses() {
   const today = new Date().toISOString().slice(0, 10);
-  const cats = ['catZirconia', 'catIngots', 'catAlloys', 'catImpression', 'catEquipment', 'catRent', 'catSalaries', 'catDelivery'];
+  const cats = EXP_BASE_CATS;
 
   document.getElementById('acct-body').innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:6px;flex-wrap:wrap">
@@ -7665,7 +7677,8 @@ function renderAcctExpenses() {
       </div>
       <div class="row">
         <div class="field"><label>${t('expenseCategory')}</label>
-          <select id="exp-cat">${cats.map(c => `<option value="${c}">${t(c)}</option>`).join('')}</select>
+          <input id="exp-cat" list="exp-cat-list" autocomplete="off" placeholder="${lang === 'ar' ? 'اختر أو اكتب فئة جديدة' : 'Select or type a new category'}" onfocus="this.select()"/>
+          <datalist id="exp-cat-list">${cats.concat(expCustomCats()).map(c => `<option value="${esc(t(c))}"></option>`).join('')}</datalist>
         </div>
         <div class="field"><label>${t('paymentDate')}</label><input id="exp-date" type="date" value="${today}"/></div>
       </div>
@@ -7716,7 +7729,8 @@ function renderAcctExpenses() {
 function saveExpense() {
   const supplier = document.getElementById('exp-sup').value.trim();
   const supplierTrn = document.getElementById('exp-trn').value.trim();
-  const category = document.getElementById('exp-cat').value;
+  const category = expResolveCat(document.getElementById('exp-cat').value);
+  if (!category) { toast(t('allRequired')); return; }
   const date = document.getElementById('exp-date').value;
   const netAmount = Number(document.getElementById('exp-net').value) || 0;
   const vatRate = Number(document.getElementById('exp-vat').value) || 0;
@@ -12572,7 +12586,7 @@ try {
   }
 } catch (e) { console.error(e); }
 /* ======= v1.84: per-lab pricing (controller) + Subscription & app info panel (lab side) ======= */
-var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.15';
+var APP_NAME = 'Cnet_Lab_sys', APP_VERSION = 'v2.16';
 function devCfgFor(id) {
   var cfg = devCfg(); try { var c = id ? subCompany(id) : null, p = c && c.price; if (p) { if (Number(p.first) > 0) cfg.first = Number(p.first); if (Number(p.annual) > 0) cfg.annual = Number(p.annual); if (cfg.first < cfg.annual) cfg.first = cfg.annual; } } catch (e) {} return cfg;
 }
@@ -13072,7 +13086,7 @@ function docRemove(un) {
 /* ===== v1.99: Supabase cloud sync (devices share one laboratory database) ===== */
 var CLOUD_URL = 'https://fmskwfzgdeoknunqyfkp.supabase.co';
 var CLOUD_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZtc2t3ZnpnZGVva251bnF5ZmtwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg1NTc5MjcsImV4cCI6MjExNDEzMzkyN30.Pj9mcR-BUJ1kVeLMynuvX9PJDdpFBo6seWlgKnwOm9s';
-var CLOUD_KEYS = [STORAGE_SUPER_CRED, STORAGE_USERS, STORAGE_ACCT_CFG, STORAGE_ORDERS, STORAGE_CUSTOMERS, STORAGE_INVOICES, STORAGE_EXPENSES, STORAGE_EMPLOYEES, STORAGE_EMP_TXNS, STORAGE_SALARY_SHEETS, STORAGE_INVENTORY, STORAGE_CASH_ACCTS, STORAGE_CASH_TXNS, STORAGE_CREDIT_NOTES, STORAGE_CASE_COSTS, STORAGE_AUDIT, STORAGE_MONTHLY_AUTO, STORAGE_RECURRING_EXP, STORAGE_BANK_RECON, 'danty_stock_moves_v1'];
+var CLOUD_KEYS = [STORAGE_SUPER_CRED, STORAGE_USERS, STORAGE_ACCT_CFG, STORAGE_ORDERS, STORAGE_CUSTOMERS, STORAGE_INVOICES, STORAGE_EXPENSES, STORAGE_EMPLOYEES, STORAGE_EMP_TXNS, STORAGE_SALARY_SHEETS, STORAGE_INVENTORY, STORAGE_CASH_ACCTS, STORAGE_CASH_TXNS, STORAGE_CREDIT_NOTES, STORAGE_CASE_COSTS, STORAGE_AUDIT, STORAGE_MONTHLY_AUTO, STORAGE_RECURRING_EXP, STORAGE_BANK_RECON, 'danty_stock_moves_v1', 'danty_exp_cats_v1'];
 var CLOUD_CFG_KEY = 'danty_cloud_v1';
 var CLOUD_CRED = null, cloudBusy = false, cloudDirtyFlag = true, cloudDirtySeq = 0, cloudTimer = null, cloudDeb = null;
 
@@ -14282,5 +14296,6 @@ var USUB = null;
   promo();
 })();
 </script>
+<style>.user-card.owner-card{background:linear-gradient(135deg,#fff8e1,#ffefc2)!important;border:1.5px solid #f0d58c!important}.user-card.owner-card .uname{color:#8a5a00}</style>
 </body>
 </html>
